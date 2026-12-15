@@ -40,6 +40,13 @@ Create an account on `/signup`. Default envelopes are created for you.
 Other scripts: `pnpm test` (unit tests), `pnpm typecheck`, `pnpm lint`, `pnpm build`,
 `pnpm db:generate` (after changing `src/db/schema.ts`), `pnpm db:studio`.
 
+## Deploying (Vercel + Neon)
+
+1. Import the GitHub repo in Vercel (framework: Next.js, no settings to change).
+2. In the Vercel project, Storage → create a **Neon** Postgres database in an EU region
+   (Frankfurt) and connect it to all environments. This sets `DATABASE_URL`.
+3. Redeploy. The `vercel-build` script runs the database migrations before `next build`.
+
 ## How it is built
 
 - **Next.js 16** (App Router, Server Components, Server Actions, Cache Components) + **TypeScript**
