@@ -32,7 +32,7 @@ async function BudgetPage({ searchParams }: PageProps<"/budget">) {
     <>
       <PageHeader
         title="Budget"
-        subtitle="Give every euro a job. Assign money to envelopes, then spend from them."
+        subtitle="Assign money to envelopes, then spend from them."
         actions={
           <div className="flex items-center gap-1">
             <Link href={`/budget?month=${addMonths(month, -1)}`} className="btn-ghost" aria-label="Previous month">←</Link>

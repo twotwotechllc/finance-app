@@ -4,7 +4,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <div className="text-2xl font-semibold tracking-tight">Finance</div>
-          <p className="text-sm text-stone-500">Give every euro a job.</p>
+          <p className="text-sm text-stone-500">Know your numbers, free your mind.</p>
         </div>
         <div className="card p-6">{children}</div>
       </div>
