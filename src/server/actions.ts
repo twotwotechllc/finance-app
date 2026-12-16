@@ -21,14 +21,18 @@ import {
   type Currency,
   type PersonEntryKind,
 } from "@/db/schema";
-import { createSession, destroySession, requireUser } from "@/lib/auth";
-import { CURRENCIES, parseAmount, toBase } from "@/lib/money";
+import { createSession, destroySession, getOptionalUser, requireUser } from "@/lib/auth";
+import { isLang } from "@/lib/i18n";
+import { getLang, getT, setLangCookie } from "@/lib/i18n/server";
+import { LENDING_NAMES } from "@/lib/templates";
+import { parseAmount } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
-import { getRates } from "./data";
+import { isCurrency } from "@/lib/currencies";
+import { marketRates, mustConvert, prefetchRange, prepareRates, ratesFor, recomputeBaseAmounts } from "./fx";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string };
 
-const currency = z.enum(["EUR", "USD"]);
+const currency = z.string().trim().toUpperCase().refine(isCurrency, "Pick a currency");
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date");
 const uuid = z.uuid();
 const optionalText = z
@@ -40,7 +44,14 @@ const optionalText = z
 
 function fail(error: unknown): ActionResult {
   if (error instanceof z.ZodError) return { error: error.issues[0]?.message ?? "Invalid input" };
-  if (error instanceof Error && !("digest" in error)) return { error: error.message };
+  if (error instanceof Error && !("digest" in error)) {
+    // Database errors carry SQL; log them and show something friendly instead.
+    if (error.name.includes("Query") || "cause" in error) {
+      console.error(error);
+      return { error: "Something went wrong. Please try again." };
+    }
+    return { error: error.message };
+  }
   throw error; // let Next.js handle redirects etc.
 }
 
@@ -50,6 +61,13 @@ function money(value: string | undefined, label = "Amount") {
   const v = parseAmount(value ?? "");
   if (v === null) throw new Error(`${label} is not a number`);
   return v;
+}
+
+/** Convert an amount into the user's main currency at the rate of `date`. */
+async function baseOf(user: { id: string; baseCurrency: string }, amount: number, from: string, date: string) {
+  if (from === user.baseCurrency) return amount;
+  const table = await ratesFor(user.id, user.baseCurrency, [from], date);
+  return mustConvert(table, amount, from, user.baseCurrency);
 }
 
 async function ownedAccount(userId: string, accountId: string) {
@@ -66,57 +84,45 @@ async function ownedCategory(userId: string, categoryId: string) {
 
 // ─── Auth ──────────────────────────────────────────────────────────────────
 
-const DEFAULT_CATEGORIES: [string, string[]][] = [
-  ["Bills", ["Rent / Mortgage", "Utilities", "Phone & Internet", "Subscriptions"]],
-  ["Everyday", ["Groceries", "Transport & Fuel", "Eating out", "Household", "Personal care"]],
-  ["Goals", ["Emergency fund", "Vacation", "Gifts"]],
-  ["Debts", ["Loan payments", "Lending & borrowing"]],
-];
-
 export async function signUp(_: ActionResult, fd: FormData): Promise<ActionResult> {
   try {
+    const t = await getT();
     const input = z
       .object({
-        name: z.string().trim().min(1, "Enter your name").max(100),
-        email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
-        password: z.string().min(8, "Password must be at least 8 characters").max(200),
-        baseCurrency: currency,
+        name: z.string().trim().min(1, t("Enter your name")).max(100),
+        email: z.email(t("Enter a valid email")).transform((e) => e.toLowerCase()),
+        password: z.string().min(8, t("Password must be at least 8 characters")).max(200),
+        confirm: z.string(),
       })
       .parse(form(fd));
+    if (input.password !== input.confirm) return { error: t("The passwords don't match") };
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
-    if (exists) return { error: "An account with this email already exists" };
+    if (exists) return { error: t("An account with this email already exists") };
 
     const passwordHash = await bcrypt.hash(input.password, 12);
-    const userId = await db.transaction(async (tx) => {
-      const [user] = await tx
-        .insert(users)
-        .values({ name: input.name, email: input.email, passwordHash, baseCurrency: input.baseCurrency })
-        .returning({ id: users.id });
-      // Starting exchange rate; the user can change it in Settings.
-      const other: Currency = input.baseCurrency === "EUR" ? "USD" : "EUR";
-      await tx.insert(exchangeRates).values({ userId: user.id, currency: other, rate: other === "USD" ? "0.86" : "1.16" });
-      for (const [gi, [groupName, cats]] of DEFAULT_CATEGORIES.entries()) {
-        const [g] = await tx.insert(categoryGroups).values({ userId: user.id, name: groupName, sortOrder: gi }).returning();
-        await tx.insert(categories).values(cats.map((name, ci) => ({ userId: user.id, groupId: g.id, name, sortOrder: ci })));
-      }
-      return user.id;
-    });
-    await createSession(userId);
+    const [user] = await db
+      .insert(users)
+      .values({ name: input.name, email: input.email, passwordHash, language: await getLang() })
+      .returning({ id: users.id });
+    await createSession(user.id);
   } catch (e) {
     return fail(e);
   }
-  redirect("/");
+  redirect("/welcome");
 }
 
 export async function logIn(_: ActionResult, fd: FormData): Promise<ActionResult> {
   try {
+    const t = await getT();
     const { email, password } = z
       .object({ email: z.string().trim().toLowerCase(), password: z.string() })
       .parse(form(fd));
     const [user] = await db.select().from(users).where(eq(users.email, email));
-    const ok = user && (await bcrypt.compare(password, user.passwordHash));
-    if (!ok) return { error: "Wrong email or password" };
+    if (user && !user.passwordHash) return { error: t("This account uses Google sign-in. Use the Google button.") };
+    const ok = user?.passwordHash && (await bcrypt.compare(password, user.passwordHash));
+    if (!ok) return { error: t("Wrong email or password") };
     await createSession(user.id);
+    if (isLang(user.language)) await setLangCookie(user.language);
   } catch (e) {
     return fail(e);
   }
@@ -128,51 +134,93 @@ export async function logOut() {
   redirect("/login");
 }
 
+/** Switch the interface language (works signed in or out). */
+export async function setLanguage(lang: string) {
+  if (!isLang(lang)) return;
+  await setLangCookie(lang);
+  const user = await getOptionalUser();
+  if (user) await db.update(users).set({ language: lang }).where(eq(users.id, user.id));
+  refresh();
+}
+
 // ─── Settings ──────────────────────────────────────────────────────────────
 
 export async function updateSettings(_: ActionResult, fd: FormData): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    const t = await getT();
     const input = z
-      .object({ name: z.string().trim().min(1).max(100), baseCurrency: currency, rate: z.string() })
+      .object({
+        name: z.string().trim().min(1).max(100),
+        baseCurrency: currency,
+        country: z.string().max(2).optional(),
+        language: z.string().optional(),
+      })
       .parse(form(fd));
-    const rate = Number(input.rate.replace(",", "."));
-    if (!Number.isFinite(rate) || rate <= 0) return { error: "Exchange rate must be a positive number" };
-    const other: Currency = input.baseCurrency === "EUR" ? "USD" : "EUR";
+    const language = isLang(input.language) ? input.language : undefined;
 
-    await db.transaction(async (tx) => {
-      await tx.update(users).set({ name: input.name, baseCurrency: input.baseCurrency }).where(eq(users.id, user.id));
-      await tx.delete(exchangeRates).where(eq(exchangeRates.userId, user.id));
-      await tx.insert(exchangeRates).values({ userId: user.id, currency: other, rate: String(rate) });
-      if (input.baseCurrency !== user.baseCurrency) {
-        // Base currency changed: re-express every stored base amount and envelope.
-        await tx.execute(sql`
-          update transactions t set base_amount = case when a.currency = ${input.baseCurrency} then t.amount else round(t.amount * ${rate}) end
-          from accounts a where a.id = t.account_id and t.user_id = ${user.id}`);
-        await tx.execute(sql`update budget_assignments set amount = round(amount / ${rate}) where user_id = ${user.id}`);
-        await tx.execute(sql`update categories set monthly_target = round(monthly_target / ${rate}) where user_id = ${user.id} and monthly_target is not null`);
-      }
-    });
+    if (input.baseCurrency !== user.baseCurrency) {
+      // Today's rate old → new main currency, for envelopes and targets.
+      const table = await ratesFor(user.id, input.baseCurrency, [user.baseCurrency]);
+      const factor = table[user.baseCurrency];
+      if (!factor) return { error: t("No exchange rate for {from} → {to} yet. Add one in Settings.", { from: user.baseCurrency, to: input.baseCurrency }) };
+      await prepareRates(user.id, input.baseCurrency);
+      await db.transaction(async (tx) => {
+        await tx.update(users).set({ baseCurrency: input.baseCurrency }).where(eq(users.id, user.id));
+        // Overrides were "1 X = r old main currency"; they no longer apply.
+        await tx.delete(exchangeRates).where(eq(exchangeRates.userId, user.id));
+        await tx.execute(sql`update budget_assignments set amount = round(amount * ${factor}::numeric) where user_id = ${user.id}`);
+        await tx.execute(sql`update categories set monthly_target = round(monthly_target * ${factor}::numeric) where user_id = ${user.id} and monthly_target is not null`);
+        await recomputeBaseAmounts(user.id, input.baseCurrency, tx);
+      });
+    }
+    await db
+      .update(users)
+      .set({ name: input.name, country: input.country || null, ...(language ? { language } : {}) })
+      .where(eq(users.id, user.id));
+    if (language) await setLangCookie(language);
     refresh();
-    return { ok: true, message: "Settings saved" };
+    return { ok: true, message: t("Settings saved") };
   } catch (e) {
     return fail(e);
   }
 }
 
-/** Re-convert all foreign-currency transactions with the current rate. */
+/** Set (or with an empty rate, remove) a manual exchange rate: 1 currency = rate main currency. */
+export async function saveRateOverride(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const t = await getT();
+    const data = form(fd);
+    const cur = currency.parse(data.currency);
+    if (cur === user.baseCurrency) return { error: t("That is already your main currency") };
+    const raw = (data.rate ?? "").trim();
+    if (!raw) {
+      await db.delete(exchangeRates).where(and(eq(exchangeRates.userId, user.id), eq(exchangeRates.currency, cur)));
+    } else {
+      const rate = Number(raw.replace(",", "."));
+      if (!Number.isFinite(rate) || rate <= 0) return { error: t("Exchange rate must be a positive number") };
+      await db
+        .insert(exchangeRates)
+        .values({ userId: user.id, currency: cur, rate: String(rate) })
+        .onConflictDoUpdate({ target: [exchangeRates.userId, exchangeRates.currency], set: { rate: String(rate), updatedAt: new Date() } });
+    }
+    refresh();
+    return { ok: true, message: t("Saved") };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Re-convert every transaction into the main currency at the rate of its own date. */
 export async function reconvertAll(): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    const rates = await getRates(user.id);
-    for (const c of CURRENCIES) {
-      if (c === user.baseCurrency || !rates[c]) continue;
-      await db.execute(sql`
-        update transactions t set base_amount = round(t.amount * ${rates[c]})
-        from accounts a where a.id = t.account_id and t.user_id = ${user.id} and a.currency = ${c}`);
-    }
+    const t = await getT();
+    await prepareRates(user.id, user.baseCurrency);
+    await recomputeBaseAmounts(user.id, user.baseCurrency);
     refresh();
-    return { ok: true, message: "All amounts re-converted with the current rate" };
+    return { ok: true, message: t("All amounts re-converted") };
   } catch (e) {
     return fail(e);
   }
@@ -225,7 +273,7 @@ export async function createAccount(_: ActionResult, fd: FormData): Promise<Acti
     let opening = data.openingBalance ? money(data.openingBalance, "Starting balance") : 0;
     if (isDebt) opening = -Math.abs(opening);
     const openingDate = isoDate.parse(data.openingDate || todayISO());
-    const rates = await getRates(user.id);
+    const openingBase = opening ? await baseOf(user, opening, input.currency, openingDate) : 0;
     const debt = isDebt ? parseDebt(debtSchema.parse(data)) : null;
 
     id = await db.transaction(async (tx) => {
@@ -236,12 +284,12 @@ export async function createAccount(_: ActionResult, fd: FormData): Promise<Acti
           userId: user.id,
           accountId: acc.id,
           date: openingDate,
-          payee: "Starting balance",
+          payee: (await getT())("Starting balance"),
           isStartingBalance: true,
           // Money already in a budget account is available to assign.
           isIncome: input.onBudget && opening > 0,
           amount: opening,
-          baseAmount: toBase(opening, input.currency, user.baseCurrency, rates),
+          baseAmount: openingBase,
           cleared: true,
         });
       }
@@ -327,8 +375,7 @@ export async function saveTransaction(_: ActionResult, fd: FormData): Promise<Ac
     const magnitude = Math.abs(money(input.amount));
     if (magnitude === 0) return { error: "Amount can't be zero" };
     const amount = input.direction === "out" ? -magnitude : magnitude;
-    const rates = await getRates(user.id);
-    const baseAmount = toBase(amount, account.currency, user.baseCurrency, rates);
+    const baseAmount = await baseOf(user, amount, account.currency, input.date);
     const cat = await resolveCategory(user.id, input.category);
 
     await db.transaction(async (tx) => {
@@ -369,7 +416,7 @@ export async function saveTransaction(_: ActionResult, fd: FormData): Promise<Ac
           ? Math.sign(-amount) * received
           : other.currency === user.baseCurrency
             ? -baseAmount
-            : -Math.round(baseAmount / (rates[other.currency] ?? 1));
+            : -Math.round(baseAmount / ((await ratesFor(user.id, user.baseCurrency, [other.currency], input.date))[other.currency] ?? 1));
       }
       // A transfer from the budget to a tracking account (e.g. a loan payment) leaves the
       // budget, so it needs an envelope. Between two budget accounts it doesn't.
@@ -610,18 +657,19 @@ export async function addPersonEntry(_: ActionResult, fd: FormData): Promise<Act
     await db.transaction(async (tx) => {
       let transactionId: string | null = null;
       let entryCurrency: Currency = input.currency;
+      let entryDateBase: number | null = null;
       if (input.accountId) {
         // Also record the money moving in or out of one of my accounts.
         const acc = await ownedAccount(user.id, uuid.parse(input.accountId));
         entryCurrency = acc.currency;
         const amount = ACCOUNT_SIGN[input.kind] * magnitude;
-        const rates = await getRates(user.id);
+        entryDateBase = await baseOf(user, amount, acc.currency, input.date);
         let categoryId: string | null = null;
         if (acc.onBudget) {
           const [lending] = await tx
             .select({ id: categories.id })
             .from(categories)
-            .where(and(eq(categories.userId, user.id), eq(categories.name, "Lending & borrowing")))
+            .where(and(eq(categories.userId, user.id), inArray(categories.name, LENDING_NAMES)))
             .limit(1);
           categoryId = lending?.id ?? null;
         }
@@ -634,7 +682,7 @@ export async function addPersonEntry(_: ActionResult, fd: FormData): Promise<Act
             payee: `${KIND_LABEL[input.kind]} ${person.name}`,
             memo: input.description,
             amount,
-            baseAmount: toBase(amount, acc.currency, user.baseCurrency, rates),
+            baseAmount: entryDateBase,
             categoryId,
           })
           .returning({ id: transactions.id });
@@ -696,7 +744,19 @@ export async function commitImport(input: {
     const account = await ownedAccount(user.id, uuid.parse(input.accountId));
     const rows = z.array(importRow).max(20_000).parse(input.rows);
     if (!rows.length) return { error: "Nothing to import" };
-    const rates = await getRates(user.id);
+    // Each row converts at the rate of its own date.
+    const baseByDate = new Map<string, number | null>();
+    if (account.currency !== user.baseCurrency) {
+      const dates = [...new Set(rows.map((r) => r.date))].sort();
+      await prefetchRange(dates[0], dates[dates.length - 1]);
+      await marketRates([account.currency, user.baseCurrency]);
+      for (const d of dates) {
+        const t = await ratesFor(user.id, user.baseCurrency, [account.currency], d, { fetch: false });
+        baseByDate.set(d, t[account.currency] ?? null);
+      }
+      if ([...baseByDate.values()].some((v) => v === null))
+        return { error: `No exchange rate for ${account.currency} → ${user.baseCurrency} yet. Add one in Settings.` };
+    }
 
     const result = await db.transaction(async (tx) => {
       const [imp] = await tx
@@ -716,7 +776,7 @@ export async function commitImport(input: {
               payee: r.payee || r.memo.slice(0, 200) || null,
               memo: r.payee ? r.memo || null : null,
               amount: r.amount,
-              baseAmount: toBase(r.amount, account.currency, user.baseCurrency, rates),
+              baseAmount: account.currency === user.baseCurrency ? r.amount : Math.round(r.amount * baseByDate.get(r.date)!),
               cleared: true,
               importId: imp.id,
               importHash: r.hash,

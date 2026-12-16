@@ -4,9 +4,11 @@ import { useActionState, useRef, useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { assignToCategory, deleteCategory, updateCategory, type ActionResult } from "@/server/actions";
 import { toInputValue } from "@/lib/money";
+import { useT } from "@/lib/i18n/client";
 
 /** Inline "assigned" cell: saves when the value changes and the field loses focus. */
 export function AssignInput({ categoryId, month, amount }: { categoryId: string; month: string; amount: number }) {
+  const t = useT();
   const [state, action, pending] = useActionState<ActionResult, FormData>(assignToCategory, {});
   const formRef = useRef<HTMLFormElement>(null);
   const initial = toInputValue(amount);
@@ -20,7 +22,7 @@ export function AssignInput({ categoryId, month, amount }: { categoryId: string;
         defaultValue={amount ? initial : ""}
         placeholder="0.00"
         inputMode="decimal"
-        aria-label="Assigned"
+        aria-label={t("Assigned")}
         title={state.error}
         onBlur={(e) => {
           if ((e.target.value || "0.00") !== (amount ? initial : "0.00")) formRef.current?.requestSubmit();
@@ -44,11 +46,12 @@ export function CategoryEditor({
 }: {
   category: { id: string; name: string; monthlyTarget: number | null; hidden: boolean };
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
       <button onClick={() => setOpen(true)} className="text-xs text-stone-400 opacity-0 group-hover:opacity-100 hover:text-stone-700">
-        Edit
+        {t("Edit")}
       </button>
     );
   }
@@ -57,30 +60,30 @@ export function CategoryEditor({
       <ActionForm action={updateCategory} onSuccess={() => setOpen(false)} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="id" value={category.id} />
         <div>
-          <label className="label">Name</label>
+          <label className="label">{t("Name")}</label>
           <input name="name" defaultValue={category.name} className="input w-48" />
         </div>
         <div>
-          <label className="label">Monthly target</label>
+          <label className="label">{t("Monthly target")}</label>
           <input name="monthlyTarget" defaultValue={toInputValue(category.monthlyTarget)} inputMode="decimal" className="input w-28 tabular" />
         </div>
         <label className="flex items-center gap-1 pb-2 text-sm">
-          <input type="checkbox" name="hidden" defaultChecked={category.hidden} /> Hidden
+          <input type="checkbox" name="hidden" defaultChecked={category.hidden} /> {t("Hidden")}
         </label>
-        <SubmitButton>Save</SubmitButton>
+        <SubmitButton>{t("Save")}</SubmitButton>
         <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
-          Cancel
+          {t("Cancel")}
         </button>
       </ActionForm>
       <form
         action={deleteCategory}
         className="mt-2"
         onSubmit={(e) => {
-          if (!window.confirm("Delete this category? Its transactions become uncategorized.")) e.preventDefault();
+          if (!window.confirm(t("Delete this category? Its transactions become uncategorized."))) e.preventDefault();
         }}
       >
         <input type="hidden" name="id" value={category.id} />
-        <button className="text-xs text-red-600 hover:underline">Delete category</button>
+        <button className="text-xs text-red-600 hover:underline">{t("Delete category")}</button>
       </form>
     </div>
   );

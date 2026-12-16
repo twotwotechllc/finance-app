@@ -1,9 +1,14 @@
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { CurrencySelect, currencyOptions } from "@/components/currency-select";
 import { Loading, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { reconvertAll, updateSettings } from "@/server/actions";
-import { getRates } from "@/server/data";
+import { COUNTRY_CURRENCY, countryName, currencyName, flag } from "@/lib/currencies";
+import { LANGUAGES } from "@/lib/i18n";
+import { getLang, getT } from "@/lib/i18n/server";
+import { reconvertAll, saveRateOverride, updateSettings } from "@/server/actions";
+import { getRateOverrides } from "@/server/data";
+import { marketRates, userCurrencies } from "@/server/fx";
 
 export const metadata = { title: "Settings" };
 
@@ -15,10 +20,19 @@ export default function Page() {
   );
 }
 
+function fmtRate(r: number) {
+  return r >= 100 ? r.toFixed(2) : r >= 1 ? r.toFixed(4) : r.toPrecision(4);
+}
+
 async function SettingsPage() {
   const user = await requireUser();
-  const rates = await getRates(user.id);
-  const other = user.baseCurrency === "EUR" ? "USD" : "EUR";
+  const [t, lang, overrides, held] = await Promise.all([getT(), getLang(), getRateOverrides(user.id), userCurrencies(user.id)]);
+  const base = user.baseCurrency;
+  const foreign = [...new Set([...held, ...overrides.map((o) => o.currency)])].filter((c) => c !== base).sort();
+  const market = await marketRates([...foreign, base]);
+  const countries = Object.keys(COUNTRY_CURRENCY)
+    .map((code) => ({ code, name: countryName(code, lang) }))
+    .sort((a, b) => a.name.localeCompare(b.name, lang));
   const reconvert = async () => {
     "use server";
     await reconvertAll();
@@ -26,34 +40,95 @@ async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" />
-      <div className="card max-w-xl p-6">
-        <ActionForm action={updateSettings} className="space-y-4">
-          <div>
-            <label className="label">Name</label>
-            <input name="name" defaultValue={user.name} className="input" />
-          </div>
-          <div>
-            <label className="label">Main currency</label>
-            <select name="baseCurrency" defaultValue={user.baseCurrency} className="input">
-              <option value="EUR">Euro (EUR)</option>
-              <option value="USD">US dollar (USD)</option>
-            </select>
-            <p className="mt-1 text-xs text-stone-500">The budget and reports are shown in this currency.</p>
-          </div>
-          <div>
-            <label className="label">Exchange rate: 1 {other} = ? {user.baseCurrency}</label>
-            <input name="rate" defaultValue={rates[other] ?? ""} inputMode="decimal" className="input tabular" />
-            <p className="mt-1 text-xs text-stone-500">
-              Used to convert {other} transactions when you add them. If you switch the main currency, enter the rate for the new direction (1 {user.baseCurrency} = ? {other}). Automatic daily rates come later.
+      <PageHeader title={t("Settings")} />
+      <div className="grid max-w-3xl gap-6">
+        <section className="card p-6">
+          <h2 className="mb-4 font-semibold">{t("Profile")}</h2>
+          <ActionForm action={updateSettings} className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="name">{t("Name")}</label>
+              <input id="name" name="name" defaultValue={user.name} className="input" />
+            </div>
+            <div>
+              <label className="label" htmlFor="language">{t("Language")}</label>
+              <select id="language" name="language" defaultValue={lang} className="input">
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>{l.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="country">{t("Country")}</label>
+              <select id="country" name="country" defaultValue={user.country ?? ""} className="input">
+                <option value="">{t("Other / prefer not to say")}</option>
+                {countries.map((c) => (
+                  <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="baseCurrency">{t("Main currency")}</label>
+              <CurrencySelect id="baseCurrency" name="baseCurrency" defaultValue={base} options={currencyOptions(lang)} popularLabel={t("Popular")} allLabel={t("All currencies")} />
+            </div>
+            <p className="text-xs text-stone-500 sm:col-span-2">
+              {t("Your budget and reports are shown in the main currency. If you change it, every transaction is converted again at the rate of its own date.")}
             </p>
-          </div>
-          <SubmitButton>Save settings</SubmitButton>
-        </ActionForm>
-        <form action={reconvert} className="mt-6 border-t border-stone-200 pt-4">
-          <p className="mb-2 text-sm text-stone-500">Re-convert every past {other} transaction with the current rate (changes historic reports).</p>
-          <button className="btn-secondary">Re-convert all</button>
-        </form>
+            <div className="sm:col-span-2">
+              <SubmitButton>{t("Save settings")}</SubmitButton>
+            </div>
+          </ActionForm>
+        </section>
+
+        <section className="card p-6">
+          <h2 className="font-semibold">{t("Exchange rates")}</h2>
+          <p className="mt-1 mb-4 text-sm text-stone-500">
+            {t("Rates update daily from the European Central Bank (other currencies from open.er-api.com). Each transaction uses the rate of its own date. Enter your own rate to override it.")}
+          </p>
+          {foreign.length === 0 ? (
+            <p className="text-sm text-stone-500">{t("All your accounts are in {base}. Rates appear here once you add an account in another currency.", { base })}</p>
+          ) : (
+            <div className="divide-y divide-stone-100">
+              {foreign.map((c) => {
+                const m = market.get(c) && market.get(base) ? market.get(base)! / market.get(c)! : null;
+                const o = overrides.find((x) => x.currency === c);
+                return (
+                  <ActionForm key={c} action={saveRateOverride} className="flex flex-wrap items-end gap-3 py-3">
+                    <input type="hidden" name="currency" value={c} />
+                    <div className="min-w-40 flex-1">
+                      <div className="font-medium">{c} <span className="font-normal text-stone-500">· {currencyName(c, lang)}</span></div>
+                      <div className="text-xs text-stone-500 tabular">
+                        {m ? t("Market today: 1 {c} = {r} {base}", { c, r: fmtRate(m), base }) : t("No market rate available")}
+                      </div>
+                    </div>
+                    <div className="w-40">
+                      <label className="label">{t("Your rate (optional)")}</label>
+                      <input name="rate" defaultValue={o ? fmtRate(Number(o.rate)) : ""} placeholder={m ? fmtRate(m) : ""} inputMode="decimal" className="input tabular" />
+                    </div>
+                    <SubmitButton className="btn-secondary">{t("Save")}</SubmitButton>
+                  </ActionForm>
+                );
+              })}
+            </div>
+          )}
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-medium text-emerald-700">{t("Set a rate for another currency")}</summary>
+            <ActionForm action={saveRateOverride} className="mt-3 flex flex-wrap items-end gap-3">
+              <div className="w-64">
+                <label className="label">{t("Currency")}</label>
+                <CurrencySelect name="currency" defaultValue="USD" options={currencyOptions(lang)} popularLabel={t("Popular")} allLabel={t("All currencies")} />
+              </div>
+              <div className="w-40">
+                <label className="label">1 … = ? {base}</label>
+                <input name="rate" inputMode="decimal" className="input tabular" required />
+              </div>
+              <SubmitButton className="btn-secondary">{t("Save")}</SubmitButton>
+            </ActionForm>
+          </details>
+          <form action={reconvert} className="mt-6 border-t border-stone-200 pt-4">
+            <p className="mb-2 text-sm text-stone-500">{t("Convert every past transaction again with the latest rates (use this after changing a rate).")}</p>
+            <button className="btn-secondary">{t("Re-convert all transactions")}</button>
+          </form>
+        </section>
       </div>
     </>
   );

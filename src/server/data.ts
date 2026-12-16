@@ -12,7 +12,6 @@ import {
   people,
   personEntries,
   transactions,
-  type Currency,
 } from "@/db/schema";
 import { computeBudgetMonth } from "@/lib/budget";
 import { addMonths, monthEnd, monthStart, monthsBetween } from "@/lib/dates";
@@ -22,11 +21,8 @@ import { addMonths, monthEnd, monthStart, monthsBetween } from "@/lib/dates";
  * so one user can never read another user's rows.
  */
 
-export async function getRates(userId: string) {
-  const rows = await db.select().from(exchangeRates).where(eq(exchangeRates.userId, userId));
-  const rates: Partial<Record<Currency, number>> = {};
-  for (const r of rows) rates[r.currency] = Number(r.rate);
-  return rates;
+export async function getRateOverrides(userId: string) {
+  return db.select().from(exchangeRates).where(eq(exchangeRates.userId, userId)).orderBy(asc(exchangeRates.currency));
 }
 
 export type AccountWithBalance = Awaited<ReturnType<typeof listAccounts>>[number];

@@ -1,17 +1,19 @@
 import type { Currency } from "@/db/schema";
+import { currencyDigits } from "./currencies";
 
-export const CURRENCIES: Currency[] = ["EUR", "USD"];
-
-/** Format integer minor units (cents) as a localized currency string. */
+/**
+ * Amounts are stored as integer hundredths of the currency unit for every currency
+ * (cents for EUR, 1/100 yen for JPY). Display uses the currency's own decimal places.
+ */
 export function formatMoney(minor: number, currency: Currency, opts: { sign?: boolean } = {}) {
-  const formatted = new Intl.NumberFormat("en-IE", {
+  const digits = currencyDigits(currency);
+  return new Intl.NumberFormat("en-IE", {
     style: "currency",
     currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: Math.min(digits, 2),
+    maximumFractionDigits: Math.min(digits, 2),
     signDisplay: opts.sign ? "exceptZero" : "auto",
   }).format(minor / 100);
-  return formatted;
 }
 
 /**
@@ -66,17 +68,15 @@ export function parseAmount(input: string | number | null | undefined): number |
   return negative ? -minor : minor;
 }
 
-/** Convert an amount from `from` currency into the base currency using a rate table. */
-export function toBase(
-  minor: number,
-  from: Currency,
-  base: Currency,
-  rates: Partial<Record<Currency, number>>,
-): number {
-  if (from === base) return minor;
-  const rate = rates[from];
-  if (!rate) throw new Error(`No exchange rate set for ${from} → ${base}`);
+/** Convert an amount with a known rate (units of target per 1 unit of source). */
+export function convert(minor: number, rate: number) {
   return Math.round(minor * rate);
+}
+
+/** Convert with a rate table (currency → units of base per 1 unit). Unknown rates count as 1. */
+export function toBase(minor: number, from: Currency, base: Currency, rates: Partial<Record<Currency, number>>): number {
+  if (from === base) return minor;
+  return Math.round(minor * (rates[from] ?? 1));
 }
 
 /** Minor units → decimal string for form inputs, e.g. -1250 → "-12.50". */

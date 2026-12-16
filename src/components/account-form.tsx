@@ -6,9 +6,13 @@ import { ACCOUNT_TYPE_LABELS } from "@/components/ui";
 import { createAccount, updateAccount } from "@/server/actions";
 import { toInputValue } from "@/lib/money";
 import type { Account, DebtDetails } from "@/db/schema";
+import { CurrencySelect, type CurrencyOption } from "@/components/currency-select";
+import { useT } from "@/lib/i18n/client";
 
 type Props = {
   today: string;
+  baseCurrency: string;
+  currencies: CurrencyOption[];
   account?: Account & { debt: DebtDetails | null };
 };
 
@@ -23,7 +27,8 @@ const DEFAULT_ON_BUDGET: Record<string, boolean> = {
   other: true,
 };
 
-export function AccountForm({ today, account }: Props) {
+export function AccountForm({ today, baseCurrency, currencies, account }: Props) {
+  const t = useT();
   const [type, setType] = useState<string>(account?.type ?? "checking");
   const [onBudget, setOnBudget] = useState(account?.onBudget ?? true);
   const isDebt = type === "loan" || type === "credit_card";
@@ -34,17 +39,17 @@ export function AccountForm({ today, account }: Props) {
       {account && <input type="hidden" name="id" value={account.id} />}
       <div className="grid gap-3 md:grid-cols-2">
         <div>
-          <label className="label">Name</label>
-          <input name="name" required defaultValue={account?.name} className="input" placeholder="e.g. ProCredit current account" />
+          <label className="label">{t("Name")}</label>
+          <input name="name" required defaultValue={account?.name} className="input" placeholder={t("e.g. ProCredit current account")} />
         </div>
         <div>
-          <label className="label">Bank / provider</label>
-          <input name="institution" defaultValue={account?.institution ?? ""} className="input" placeholder="e.g. ProCredit Bank Kosovo" />
+          <label className="label">{t("Bank / provider")}</label>
+          <input name="institution" defaultValue={account?.institution ?? ""} className="input" placeholder={t("e.g. ProCredit Bank Kosovo")} />
         </div>
         {!account && (
           <>
             <div>
-              <label className="label">Type</label>
+              <label className="label">{t("Type")}</label>
               <select
                 name="type"
                 className="input"
@@ -56,24 +61,21 @@ export function AccountForm({ today, account }: Props) {
               >
                 {Object.entries(ACCOUNT_TYPE_LABELS).map(([v, l]) => (
                   <option key={v} value={v}>
-                    {l}
+                    {t(l)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="label">Currency</label>
-              <select name="currency" className="input" defaultValue="EUR">
-                <option value="EUR">EUR</option>
-                <option value="USD">USD</option>
-              </select>
+              <label className="label">{t("Currency")}</label>
+              <CurrencySelect name="currency" defaultValue={baseCurrency} options={currencies} popularLabel={t("Popular")} allLabel={t("All currencies")} />
             </div>
             <div>
-              <label className="label">{isDebt ? "Amount you owe today" : "Balance today"}</label>
+              <label className="label">{isDebt ? t("Amount you owe today") : t("Balance today")}</label>
               <input name="openingBalance" inputMode="decimal" className="input tabular" placeholder="0.00" />
             </div>
             <div>
-              <label className="label">As of</label>
+              <label className="label">{t("As of")}</label>
               <input type="date" name="openingDate" defaultValue={today} className="input" />
             </div>
           </>
@@ -83,39 +85,39 @@ export function AccountForm({ today, account }: Props) {
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="onBudget" checked={onBudget} onChange={(e) => setOnBudget(e.target.checked)} className="mt-1" />
         <span>
-          <span className="font-medium">Use in budget</span>
+          <span className="font-medium">{t("Use in budget")}</span>
           <span className="block text-stone-500">
-            Money in budget accounts is given jobs in envelopes. Turn off for loans, investments or savings you only want to track.
+            {t("Money in budget accounts is given jobs in envelopes. Turn off for loans, investments or savings you only want to track.")}
           </span>
         </span>
       </label>
 
       {isDebt && (
         <fieldset className="rounded-lg border border-stone-200 p-4">
-          <legend className="px-1 text-sm font-medium">Debt details</legend>
+          <legend className="px-1 text-sm font-medium">{t("Debt details")}</legend>
           <div className="grid gap-3 md:grid-cols-3">
             <div>
-              <label className="label">Interest rate (% per year)</label>
-              <input name="interestRate" inputMode="decimal" defaultValue={debt?.interestRate ?? ""} className="input" placeholder="e.g. 7.5" />
+              <label className="label">{t("Interest rate (% per year)")}</label>
+              <input name="interestRate" inputMode="decimal" defaultValue={debt?.interestRate ?? ""} className="input" placeholder={t("e.g. 7.5")} />
             </div>
             <div>
-              <label className="label">Monthly payment</label>
+              <label className="label">{t("Monthly payment")}</label>
               <input name="minimumPayment" inputMode="decimal" defaultValue={debt ? toInputValue(debt.minimumPayment) : ""} className="input tabular" />
             </div>
             <div>
-              <label className="label">Payment day of month</label>
+              <label className="label">{t("Payment day of month")}</label>
               <input name="dueDay" type="number" min={1} max={31} defaultValue={debt?.dueDay ?? ""} className="input" />
             </div>
             <div>
-              <label className="label">Original amount</label>
+              <label className="label">{t("Original amount")}</label>
               <input name="originalAmount" inputMode="decimal" defaultValue={debt?.originalAmount ? toInputValue(debt.originalAmount) : ""} className="input tabular" />
             </div>
             <div>
-              <label className="label">Start date</label>
+              <label className="label">{t("Start date")}</label>
               <input name="startDate" type="date" defaultValue={debt?.startDate ?? ""} className="input" />
             </div>
             <div>
-              <label className="label">Term (months)</label>
+              <label className="label">{t("Term (months)")}</label>
               <input name="termMonths" type="number" min={1} defaultValue={debt?.termMonths ?? ""} className="input" />
             </div>
           </div>
@@ -123,15 +125,15 @@ export function AccountForm({ today, account }: Props) {
       )}
 
       <div>
-        <label className="label">Notes</label>
+        <label className="label">{t("Notes")}</label>
         <textarea name="notes" rows={2} defaultValue={account?.notes ?? ""} className="input" />
       </div>
       {account && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="closed" defaultChecked={account.closed} /> Account is closed (hidden from lists)
+          <input type="checkbox" name="closed" defaultChecked={account.closed} /> {t("Account is closed (hidden from lists)")}
         </label>
       )}
-      <SubmitButton>{account ? "Save account" : "Create account"}</SubmitButton>
+      <SubmitButton>{account ? t("Save account") : t("Create account")}</SubmitButton>
     </ActionForm>
   );
 }

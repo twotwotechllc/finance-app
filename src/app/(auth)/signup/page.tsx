@@ -1,39 +1,50 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { AuthCard } from "@/components/auth-card";
+import { getOptionalUser } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
 import { signUp } from "@/server/actions";
+import { DemoLink } from "../demo-link";
 
-export const metadata = { title: "Create account" };
+export const metadata = { title: "Sign up" };
 
-export default function SignupPage() {
+export default function SignupPage(props: PageProps<"/signup">) {
+  return (
+    <Suspense fallback={<div className="auth-card h-96" />}>
+      <Content {...props} />
+    </Suspense>
+  );
+}
+
+async function Content({ searchParams }: PageProps<"/signup">) {
+  if (await getOptionalUser()) redirect("/");
+  const t = await getT();
+  const { error } = await searchParams;
   return (
     <>
-      <h1 className="mb-4 text-lg font-semibold">Create your account</h1>
-      <ActionForm action={signUp} className="space-y-3">
-        <div>
-          <label className="label" htmlFor="name">Name</label>
-          <input id="name" name="name" required autoComplete="name" className="input" />
-        </div>
-        <div>
-          <label className="label" htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" required autoComplete="email" className="input" />
-        </div>
-        <div>
-          <label className="label" htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" className="input" />
-        </div>
-        <div>
-          <label className="label" htmlFor="baseCurrency">Main currency</label>
-          <select id="baseCurrency" name="baseCurrency" className="input" defaultValue="EUR">
-            <option value="EUR">Euro (EUR)</option>
-            <option value="USD">US dollar (USD)</option>
-          </select>
-          <p className="mt-1 text-xs text-stone-500">Your budget and reports use this currency. Accounts can be in either.</p>
-        </div>
-        <SubmitButton className="btn-primary w-full">Create account</SubmitButton>
-      </ActionForm>
-      <p className="mt-4 text-center text-sm text-stone-500">
-        Already have an account? <Link href="/login" className="font-medium text-emerald-700 hover:underline">Log in</Link>
-      </p>
+      <AuthCard tab="signup" t={t} error={typeof error === "string" ? error : undefined}>
+        <ActionForm action={signUp} className="space-y-4">
+          <div>
+            <label className="label" htmlFor="name">{t("Your name")}</label>
+            <input id="name" name="name" required autoComplete="name" className="auth-input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="email">{t("Email")}</label>
+            <input id="email" name="email" type="email" required autoComplete="email" className="auth-input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="password">{t("Password")}</label>
+            <input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" className="auth-input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="confirm">{t("Confirm password")}</label>
+            <input id="confirm" name="confirm" type="password" required minLength={8} autoComplete="new-password" className="auth-input" />
+          </div>
+          <SubmitButton className="auth-btn">{t("Create account")}</SubmitButton>
+        </ActionForm>
+      </AuthCard>
+      <DemoLink t={t} />
     </>
   );
 }

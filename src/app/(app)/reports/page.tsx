@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { CategoryBars, IncomeSpendingChart, NetWorthChart } from "@/components/charts";
 import { Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { getLang, getT } from "@/lib/i18n/server";
 import { addMonths, currentMonth, monthEnd, monthLabel, monthStart } from "@/lib/dates";
 import { getMonthlyTotals, getNetWorthSeries, getSpendingByCategory } from "@/server/data";
 
@@ -21,6 +22,8 @@ export default function Page(props: PageProps<"/reports">) {
 async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   const sp = await searchParams;
   const user = await requireUser();
+  const t = await getT();
+  const lang = await getLang();
   const range = (typeof sp.range === "string" && sp.range in RANGES ? sp.range : "3") as keyof typeof RANGES;
   const to = currentMonth();
   const from = addMonths(to, -(Number(range) - 1));
@@ -42,13 +45,13 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   return (
     <>
       <PageHeader
-        title="Reports"
-        subtitle={`All amounts in ${cur}. Transfers between your accounts are not counted as income or spending.`}
+        title={t("Reports")}
+        subtitle={t("All amounts in {cur}. Transfers between your accounts are not counted as income or spending.", { cur })}
         actions={
-          <div className="flex rounded-md border border-stone-300 bg-white p-0.5 text-sm">
+          <div className="flex rounded-md border border-stone-300 bg-surface p-0.5 text-sm">
             {Object.entries(RANGES).map(([k, label]) => (
-              <Link key={k} href={`/reports?range=${k}`} className={`rounded px-3 py-1.5 ${k === range ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>
-                {label}
+              <Link key={k} href={`/reports?range=${k}`} className={`rounded px-3 py-1.5 ${k === range ? "bg-stone-900 text-white dark:text-stone-50" : "text-stone-600 hover:bg-stone-100"}`}>
+                {t(label)}
               </Link>
             ))}
           </div>
@@ -56,22 +59,22 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
       />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-4">
-        <Stat label="Income"><Money value={income} currency={cur} /></Stat>
-        <Stat label="Spending"><Money value={spending} currency={cur} /></Stat>
-        <Stat label="Saved"><Money value={saved} currency={cur} colored /></Stat>
-        <Stat label="Savings rate">{savingsRate === null ? "—" : `${savingsRate}%`}</Stat>
+        <Stat label={t("Income")}><Money value={income} currency={cur} /></Stat>
+        <Stat label={t("Spending")}><Money value={spending} currency={cur} /></Stat>
+        <Stat label={t("Money saved")}><Money value={saved} currency={cur} colored /></Stat>
+        <Stat label={t("Savings rate")}>{savingsRate === null ? "—" : `${savingsRate}%`}</Stat>
       </div>
 
       <section className="card mb-6 p-4">
-        <h2 className="mb-1 font-medium">Spending by category</h2>
-        <p className="mb-4 text-sm text-stone-500">{RANGES[range]} ({monthLabel(from, "short")} – {monthLabel(to, "short")})</p>
+        <h2 className="mb-1 font-medium">{t("Spending by category")}</h2>
+        <p className="mb-4 text-sm text-stone-500">{t(RANGES[range])} ({monthLabel(from, "short", lang)} – {monthLabel(to, "short", lang)})</p>
         {byCategory.length ? (
           <>
             <CategoryBars data={byCategory} currency={cur} />
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm text-stone-500">Show as table</summary>
+              <summary className="cursor-pointer text-sm text-stone-500">{t("Show as table")}</summary>
               <table className="mt-2 w-full text-sm">
-                <thead><tr><th className="th">Category</th><th className="th">Group</th><th className="th text-right">Spent</th><th className="th text-right">Share</th></tr></thead>
+                <thead><tr><th className="th">{t("Category")}</th><th className="th">{t("Group")}</th><th className="th text-right">{t("Spent")}</th><th className="th text-right">{t("Share")}</th></tr></thead>
                 <tbody className="divide-y divide-stone-100">
                   {byCategory.map((c) => (
                     <tr key={c.categoryId}>
@@ -86,21 +89,21 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
             </details>
           </>
         ) : (
-          <p className="py-8 text-center text-sm text-stone-500">No categorized spending in this period.</p>
+          <p className="py-8 text-center text-sm text-stone-500">{t("No categorized spending in this period.")}</p>
         )}
       </section>
 
       <section className="card mb-6 p-4">
-        <h2 className="mb-4 font-medium">Income vs spending, last 12 months</h2>
+        <h2 className="mb-4 font-medium">{t("Income vs spending, last 12 months")}</h2>
         <IncomeSpendingChart data={monthly} currency={cur} />
         <details className="mt-4">
-          <summary className="cursor-pointer text-sm text-stone-500">Show as table</summary>
+          <summary className="cursor-pointer text-sm text-stone-500">{t("Show as table")}</summary>
           <table className="mt-2 w-full text-sm">
-            <thead><tr><th className="th">Month</th><th className="th text-right">Income</th><th className="th text-right">Spending</th><th className="th text-right">Net</th></tr></thead>
+            <thead><tr><th className="th">{t("Month")}</th><th className="th text-right">{t("Income")}</th><th className="th text-right">{t("Spending")}</th><th className="th text-right">{t("Net")}</th></tr></thead>
             <tbody className="divide-y divide-stone-100">
               {monthly.map((m) => (
                 <tr key={m.month}>
-                  <td className="td">{monthLabel(m.month)}</td>
+                  <td className="td">{monthLabel(m.month, "long", lang)}</td>
                   <td className="td text-right"><Money value={m.income} currency={cur} /></td>
                   <td className="td text-right"><Money value={m.spending} currency={cur} /></td>
                   <td className="td text-right"><Money value={m.income - m.spending} currency={cur} colored /></td>
@@ -112,9 +115,9 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
       </section>
 
       <section className="card p-4">
-        <h2 className="mb-1 font-medium">Net worth</h2>
+        <h2 className="mb-1 font-medium">{t("Net worth")}</h2>
         <p className="mb-4 text-sm text-stone-500">
-          All accounts minus loans and cards, at the end of each month. Today: <Money value={netWorth.at(-1)?.netWorth ?? 0} currency={cur} className="font-medium text-stone-800" />
+          {t("All accounts minus loans and cards, at the end of each month. Today:")} <Money value={netWorth.at(-1)?.netWorth ?? 0} currency={cur} className="font-medium text-stone-800" />
         </p>
         <NetWorthChart data={netWorth} currency={cur} />
       </section>

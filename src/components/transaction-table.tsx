@@ -5,6 +5,8 @@ import { categorizeTransactions, deleteTransaction, toggleCleared } from "@/serv
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import type { Currency } from "@/db/schema";
+import type { T } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n/client";
 import {
   CategoryOptions,
   TransactionForm,
@@ -28,13 +30,13 @@ export type TxRow = {
   transferAccountId: string | null;
 };
 
-function categoryLabel(t: TxRow, accounts: AccountOption[]) {
-  if (t.transferAccountId) {
-    const other = accounts.find((a) => a.id === t.transferAccountId)?.name ?? "another account";
-    return `↔ ${other}${t.categoryName ? ` · ${t.categoryName}` : ""}`;
+function categoryLabel(row: TxRow, accounts: AccountOption[], t: T) {
+  if (row.transferAccountId) {
+    const other = accounts.find((a) => a.id === row.transferAccountId)?.name ?? t("another account");
+    return `↔ ${other}${row.categoryName ? ` · ${row.categoryName}` : ""}`;
   }
-  if (t.isIncome) return "Income";
-  return t.categoryName ?? "Uncategorized";
+  if (row.isIncome) return t("Income");
+  return row.categoryName ?? t("Uncategorized");
 }
 
 function encodeCategory(t: TxRow) {
@@ -54,6 +56,8 @@ export function TransactionTable({
   groups: CategoryGroupOption[];
   showAccount?: boolean;
 }) {
+  const t = useT();
+  const lang = useLang();
   const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const cols = showAccount ? 8 : 7;
@@ -67,7 +71,7 @@ export function TransactionTable({
     });
 
   if (!rows.length) {
-    return <div className="card px-6 py-10 text-center text-sm text-stone-500">No transactions yet.</div>;
+    return <div className="card px-6 py-10 text-center text-sm text-stone-500">{t("No transactions yet.")}</div>;
   }
 
   return (
@@ -83,13 +87,13 @@ export function TransactionTable({
           {[...selected].map((id) => (
             <input key={id} type="hidden" name="ids" value={id} />
           ))}
-          <span className="px-2">{selected.size} selected → set category</span>
+          <span className="px-2">{t("{n} selected → set category", { n: selected.size })}</span>
           <select name="category" className="input w-auto" defaultValue="">
             <CategoryOptions groups={groups} />
           </select>
-          <button className="btn-primary">Apply</button>
+          <button className="btn-primary">{t("Apply")}</button>
           <button type="button" className="btn-ghost" onClick={() => setSelected(new Set())}>
-            Clear
+            {t("Clear")}
           </button>
         </form>
       )}
@@ -100,82 +104,82 @@ export function TransactionTable({
               <th className="th w-8">
                 <input
                   type="checkbox"
-                  aria-label="Select all"
+                  aria-label={t("Select all")}
                   checked={selected.size === rows.length}
                   onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
                 />
               </th>
-              <th className="th">Date</th>
-              {showAccount && <th className="th">Account</th>}
-              <th className="th">Payee</th>
-              <th className="th">Category</th>
-              <th className="th text-right">Amount</th>
-              <th className="th text-center" title="Cleared">C</th>
+              <th className="th">{t("Date")}</th>
+              {showAccount && <th className="th">{t("Account")}</th>}
+              <th className="th">{t("Payee")}</th>
+              <th className="th">{t("Category")}</th>
+              <th className="th text-right">{t("Amount")}</th>
+              <th className="th text-center" title={t("Cleared")}>✓</th>
               <th className="th" />
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
-            {rows.map((t) => (
-              <Fragment key={t.id}>
+            {rows.map((tx) => (
+              <Fragment key={tx.id}>
                 <tr className="hover:bg-stone-50">
                   <td className="td">
-                    <input type="checkbox" aria-label="Select" checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+                    <input type="checkbox" aria-label={t("Select")} checked={selected.has(tx.id)} onChange={() => toggle(tx.id)} />
                   </td>
-                  <td className="td whitespace-nowrap text-stone-600">{formatDate(t.date)}</td>
-                  {showAccount && <td className="td whitespace-nowrap text-stone-600">{t.accountName}</td>}
+                  <td className="td whitespace-nowrap text-stone-600">{formatDate(tx.date, lang)}</td>
+                  {showAccount && <td className="td whitespace-nowrap text-stone-600">{tx.accountName}</td>}
                   <td className="td max-w-xs">
-                    <div className="truncate">{t.payee ?? "—"}</div>
-                    {t.memo && <div className="truncate text-xs text-stone-500">{t.memo}</div>}
+                    <div className="truncate">{tx.payee ?? "—"}</div>
+                    {tx.memo && <div className="truncate text-xs text-stone-500">{tx.memo}</div>}
                   </td>
-                  <td className={`td whitespace-nowrap ${!t.categoryId && !t.isIncome && !t.transferAccountId ? "text-amber-700" : "text-stone-600"}`}>
-                    {categoryLabel(t, accounts)}
+                  <td className={`td whitespace-nowrap ${!tx.categoryId && !tx.isIncome && !tx.transferAccountId ? "text-amber-700" : "text-stone-600"}`}>
+                    {categoryLabel(tx, accounts, t)}
                   </td>
-                  <td className={`td text-right tabular whitespace-nowrap ${t.amount < 0 ? "text-stone-900" : "text-emerald-700"}`}>
-                    {formatMoney(t.amount, t.currency)}
+                  <td className={`td text-right tabular whitespace-nowrap ${tx.amount < 0 ? "text-stone-900" : "text-emerald-700"}`}>
+                    {formatMoney(tx.amount, tx.currency)}
                   </td>
                   <td className="td text-center">
                     <form action={toggleCleared}>
-                      <input type="hidden" name="id" value={t.id} />
+                      <input type="hidden" name="id" value={tx.id} />
                       <button
-                        className={`h-5 w-5 rounded-full border text-[10px] ${t.cleared ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-400"}`}
-                        title={t.cleared ? "Cleared" : "Not cleared"}
+                        className={`h-5 w-5 rounded-full border text-[10px] ${tx.cleared ? "border-emerald-600 bg-emerald-600 text-white dark:text-stone-50" : "border-stone-300 text-stone-400"}`}
+                        title={tx.cleared ? t("Cleared") : t("Not cleared")}
                       >
-                        C
+                        ✓
                       </button>
                     </form>
                   </td>
                   <td className="td whitespace-nowrap text-right">
-                    <button className="text-xs text-stone-500 hover:text-stone-900" onClick={() => setEditing(editing === t.id ? null : t.id)}>
-                      Edit
+                    <button className="text-xs text-stone-500 hover:text-stone-900" onClick={() => setEditing(editing === tx.id ? null : tx.id)}>
+                      {t("Edit")}
                     </button>
                     <form
                       action={deleteTransaction}
                       className="inline"
                       onSubmit={(e) => {
-                        const msg = t.transferAccountId ? "Delete this transfer (both sides)?" : "Delete this transaction?";
+                        const msg = tx.transferAccountId ? t("Delete this transfer (both sides)?") : t("Delete this transaction?");
                         if (!window.confirm(msg)) e.preventDefault();
                       }}
                     >
-                      <input type="hidden" name="id" value={t.id} />
-                      <button className="ml-3 text-xs text-red-600 hover:text-red-800">Delete</button>
+                      <input type="hidden" name="id" value={tx.id} />
+                      <button className="ml-3 text-xs text-red-600 hover:text-red-800">{t("Delete")}</button>
                     </form>
                   </td>
                 </tr>
-                {editing === t.id && (
+                {editing === tx.id && (
                   <tr>
                     <td colSpan={cols} className="bg-stone-50 p-4">
                       <TransactionForm
                         accounts={accounts}
                         groups={groups}
                         initial={{
-                          id: t.id,
-                          accountId: t.accountId,
-                          date: t.date,
-                          payee: t.payee,
-                          memo: t.memo,
-                          amount: t.amount,
-                          category: encodeCategory(t),
-                          cleared: t.cleared,
+                          id: tx.id,
+                          accountId: tx.accountId,
+                          date: tx.date,
+                          payee: tx.payee,
+                          memo: tx.memo,
+                          amount: tx.amount,
+                          category: encodeCategory(tx),
+                          cleared: tx.cleared,
                         }}
                         onDone={() => setEditing(null)}
                       />

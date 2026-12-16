@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
 
 const LINKS = [
   { href: "/", label: "Overview" },
@@ -21,6 +22,7 @@ export function Nav() {
 
 /** Plain links without an active state; the shell renders this until the URL is known. */
 export function NavLinks({ pathname }: { pathname: string }) {
+  const t = useT();
   return (
     <nav className="flex gap-1 overflow-x-auto md:flex-col">
       {LINKS.map((l) => {
@@ -33,7 +35,7 @@ export function NavLinks({ pathname }: { pathname: string }) {
               active ? "bg-emerald-50 font-medium text-emerald-800" : "text-stone-600 hover:bg-stone-100"
             }`}
           >
-            {l.label}
+            {t(l.label)}
           </Link>
         );
       })}

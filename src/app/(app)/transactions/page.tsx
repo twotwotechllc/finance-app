@@ -3,6 +3,7 @@ import { TransactionForm } from "@/components/transaction-form";
 import { TransactionTable } from "@/components/transaction-table";
 import { Loading, Money, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
 import { isMonthKey, todayISO } from "@/lib/dates";
 import { getFormOptions, listTransactions } from "@/server/data";
 
@@ -21,6 +22,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   const sp = await searchParams;
   const user = await requireUser();
+  const t = await getT();
   const accountId = one(sp.account);
   const categoryId = one(sp.category);
   const month = one(sp.month);
@@ -42,32 +44,32 @@ async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   return (
     <>
       <PageHeader
-        title="Transactions"
+        title={t("Transactions")}
         subtitle={
           <>
-            {rows.length} shown · in <Money value={inflow} currency={user.baseCurrency} /> · out <Money value={outflow} currency={user.baseCurrency} /> (transfers excluded)
+            {t("{n} shown", { n: rows.length })} · {t("in")} <Money value={inflow} currency={user.baseCurrency} /> · {t("out")} <Money value={outflow} currency={user.baseCurrency} /> {t("(transfers excluded)")}
           </>
         }
       />
       <section className="card mb-4 p-4">
-        <h2 className="mb-3 text-sm font-medium">Add transaction</h2>
+        <h2 className="mb-3 text-sm font-medium">{t("Add transaction")}</h2>
         <TransactionForm accounts={options.accounts} groups={options.groups} initial={{ date: todayISO() }} />
       </section>
 
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <div>
-          <label className="label">Account</label>
+          <label className="label">{t("Account")}</label>
           <select name="account" defaultValue={accountId} className="input w-auto">
-            <option value="">All accounts</option>
+            <option value="">{t("All accounts")}</option>
             {options.accounts.map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label">Category</label>
+          <label className="label">{t("Category")}</label>
           <select name="category" defaultValue={categoryId} className="input w-auto">
-            <option value="">All categories</option>
+            <option value="">{t("All categories")}</option>
             {options.groups.map((g) => (
               <optgroup key={g.id} label={g.name}>
                 {g.categories.map((c) => (
@@ -78,14 +80,14 @@ async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
           </select>
         </div>
         <div>
-          <label className="label">Month</label>
+          <label className="label">{t("Month")}</label>
           <input type="month" name="month" defaultValue={month} className="input w-auto" />
         </div>
         <div>
-          <label className="label">Search</label>
-          <input name="q" defaultValue={search} placeholder="Payee or memo" className="input w-48" />
+          <label className="label">{t("Search")}</label>
+          <input name="q" defaultValue={search} placeholder={t("Payee or memo")} className="input w-48" />
         </div>
-        <button className="btn-secondary">Filter</button>
+        <button className="btn-secondary">{t("Filter")}</button>
       </form>
 
       <TransactionTable rows={rows} accounts={options.accounts} groups={options.groups} />

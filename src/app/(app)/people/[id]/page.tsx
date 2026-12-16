@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/action-form";
 import { Loading, Money, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { CurrencySelect, currencyOptions } from "@/components/currency-select";
+import { getLang, getT } from "@/lib/i18n/server";
 import { formatDate, todayISO } from "@/lib/dates";
 import { addPersonEntry, deletePerson, deletePersonEntry } from "@/server/actions";
 import { getPerson, listAccounts } from "@/server/data";
@@ -25,6 +27,8 @@ export default function Page(props: PageProps<"/people/[id]">) {
 async function PersonPage({ params }: PageProps<"/people/[id]">) {
   const { id } = await params;
   const user = await requireUser();
+  const t = await getT();
+  const lang = await getLang();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getPerson(user.id, id);
   if (!data) notFound();
@@ -40,18 +44,18 @@ async function PersonPage({ params }: PageProps<"/people/[id]">) {
         subtitle={person.notes ?? undefined}
         actions={
           <ConfirmButton action={deletePerson} fields={{ id: person.id }} className="btn-danger" confirmText={`Delete ${person.name} and their history? Linked account transactions stay.`}>
-            Delete
+            {t("Delete")}
           </ConfirmButton>
         }
       />
       <div className="mb-6 flex flex-wrap gap-3">
-        {[...totals.entries()].filter(([, v]) => v !== 0).length === 0 && <div className="card px-4 py-3 text-sm text-stone-500">All settled.</div>}
+        {[...totals.entries()].filter(([, v]) => v !== 0).length === 0 && <div className="card px-4 py-3 text-sm text-stone-500">{t("All settled.")}</div>}
         {[...totals.entries()]
           .filter(([, v]) => v !== 0)
           .map(([c, v]) => (
             <div key={c} className={`card px-4 py-3 ${v > 0 ? "text-emerald-800" : "text-red-800"}`}>
               <div className="text-xs uppercase tracking-wide opacity-70">{v > 0 ? `${person.name} owes you` : `You owe ${person.name}`}</div>
-              <Money value={Math.abs(v)} currency={c as "EUR" | "USD"} className="text-2xl font-semibold" />
+              <Money value={Math.abs(v)} currency={c} className="text-2xl font-semibold" />
             </div>
           ))}
       </div>
@@ -60,63 +64,60 @@ async function PersonPage({ params }: PageProps<"/people/[id]">) {
         <input type="hidden" name="personId" value={person.id} />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
           <div className="col-span-2">
-            <label className="label">What happened</label>
+            <label className="label">{t("What happened")}</label>
             <select name="kind" className="input">
               {Object.entries(KIND_TEXT).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
+                <option key={k} value={k}>{t(v)}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="label">Date</label>
+            <label className="label">{t("Date")}</label>
             <input type="date" name="date" defaultValue={todayISO()} required className="input" />
           </div>
           <div>
-            <label className="label">Amount</label>
+            <label className="label">{t("Amount")}</label>
             <input name="amount" inputMode="decimal" required className="input tabular" placeholder="0.00" />
           </div>
           <div>
-            <label className="label">Currency</label>
-            <select name="currency" className="input" defaultValue={user.baseCurrency}>
-              <option>EUR</option>
-              <option>USD</option>
-            </select>
+            <label className="label">{t("Currency")}</label>
+            <CurrencySelect name="currency" defaultValue={user.baseCurrency} options={currencyOptions(lang)} popularLabel={t("Popular")} allLabel={t("All currencies")} />
           </div>
           <div className="col-span-2 md:col-span-3">
-            <label className="label">Note</label>
-            <input name="description" className="input" placeholder="e.g. Dinner, car repair" />
+            <label className="label">{t("Note")}</label>
+            <input name="description" className="input" placeholder={t("e.g. Dinner, car repair")} />
           </div>
           <div className="col-span-2 md:col-span-3">
-            <label className="label">Money moved through account (optional)</label>
+            <label className="label">{t("Money moved through account (optional)")}</label>
             <select name="accountId" className="input" defaultValue="">
-              <option value="">Don&apos;t record in an account</option>
+              <option value="">{t("Don't record in an account")}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-stone-500">Also adds a transaction to that account, in the &ldquo;Lending &amp; borrowing&rdquo; envelope. Uses the account&apos;s currency.</p>
+            <p className="mt-1 text-xs text-stone-500">{t("Also adds a transaction to that account, in the “Lending & borrowing” envelope. Uses the account's currency.")}</p>
           </div>
         </div>
-        <div className="mt-3"><SubmitButton>Save</SubmitButton></div>
+        <div className="mt-3"><SubmitButton>{t("Save")}</SubmitButton></div>
       </ActionForm>
 
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[560px]">
           <thead className="border-b border-stone-200 bg-stone-50">
             <tr>
-              <th className="th">Date</th>
-              <th className="th">What</th>
-              <th className="th">Account</th>
-              <th className="th text-right">Amount</th>
+              <th className="th">{t("Date")}</th>
+              <th className="th">{t("What")}</th>
+              <th className="th">{t("Account")}</th>
+              <th className="th text-right">{t("Amount")}</th>
               <th className="th" />
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {entries.map((e) => (
               <tr key={e.id}>
-                <td className="td whitespace-nowrap text-stone-600">{formatDate(e.date)}</td>
+                <td className="td whitespace-nowrap text-stone-600">{formatDate(e.date, lang)}</td>
                 <td className="td">
-                  {KIND_TEXT[e.kind]}
+                  {t(KIND_TEXT[e.kind])}
                   {e.description && <div className="text-xs text-stone-500">{e.description}</div>}
                 </td>
                 <td className="td text-stone-600">{e.accountName ?? "—"}</td>
@@ -125,16 +126,16 @@ async function PersonPage({ params }: PageProps<"/people/[id]">) {
                   <ConfirmButton
                     action={deletePersonEntry}
                     fields={{ id: e.id, removeTransaction: "on" }}
-                    confirmText={e.accountName ? "Delete this entry and its account transaction?" : "Delete this entry?"}
+                    confirmText={e.accountName ? t("Delete this entry and its account transaction?") : t("Delete this entry?")}
                     className="text-xs text-red-600 hover:text-red-800"
                   >
-                    Delete
+                    {t("Delete")}
                   </ConfirmButton>
                 </td>
               </tr>
             ))}
             {!entries.length && (
-              <tr><td colSpan={5} className="td py-8 text-center text-stone-500">No entries yet.</td></tr>
+              <tr><td colSpan={5} className="td py-8 text-center text-stone-500">{t("No entries yet.")}</td></tr>
             )}
           </tbody>
         </table>

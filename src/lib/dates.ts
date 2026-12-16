@@ -33,13 +33,25 @@ export function monthEnd(month: string) {
   return `${month}-${pad(last)}`;
 }
 
-export function monthLabel(month: string, style: "long" | "short" = "long") {
+/*
+ * Month names are spelled out here instead of using the browser's Intl data: browsers ship
+ * different (or no) Albanian data, and server and browser must render the same text.
+ */
+const MONTHS = {
+  en: {
+    long: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    short: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  },
+  sq: {
+    long: ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik", "gusht", "shtator", "tetor", "nëntor", "dhjetor"],
+    short: ["jan", "shk", "mar", "pri", "maj", "qer", "korr", "gush", "sht", "tet", "nën", "dhj"],
+  },
+};
+const names = (lang?: string) => (lang === "sq" ? MONTHS.sq : MONTHS.en);
+
+export function monthLabel(month: string, style: "long" | "short" = "long", lang?: string) {
   const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", {
-    month: style,
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return `${names(lang)[style][m - 1]} ${y}`;
 }
 
 export function monthsBetween(from: string, to: string) {
@@ -48,12 +60,7 @@ export function monthsBetween(from: string, to: string) {
   return out;
 }
 
-export function formatDate(iso: string) {
+export function formatDate(iso: string, lang?: string) {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return `${pad(d)} ${names(lang).short[m - 1]} ${y}`;
 }

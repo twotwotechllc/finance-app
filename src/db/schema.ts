@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -21,7 +22,8 @@ import {
  */
 const money = (name: string) => bigint(name, { mode: "number" });
 
-export const currencyEnum = pgEnum("currency", ["EUR", "USD"]);
+/** ISO 4217 code, e.g. "EUR". Validated in the app against Intl.supportedValuesOf("currency"). */
+const currencyCol = (name: string) => varchar(name, { length: 3 });
 
 export const accountTypeEnum = pgEnum("account_type", [
   "checking",
@@ -47,8 +49,18 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  passwordHash: text("password_hash").notNull(),
-  baseCurrency: currencyEnum("base_currency").notNull().default("EUR"),
+  /** Null for accounts that only sign in with Google. */
+  passwordHash: text("password_hash"),
+  googleId: text("google_id").unique(),
+  country: varchar("country", { length: 2 }),
+  /** Interface language: "en" or "sq". */
+  language: varchar("language", { length: 5 }).notNull().default("en"),
+  /** What the user wants to focus on, chosen during setup (e.g. "debt", "save"). */
+  focus: text("focus").array().notNull().default([]),
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** Demo users are created by "Try the demo" and deleted after a day. */
+  isDemo: boolean("is_demo").notNull().default(false),
+  baseCurrency: currencyCol("base_currency").notNull().default("EUR"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -61,18 +73,33 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
-/** Manual exchange rates: 1 unit of `currency` = `rate` units of the user's base currency. */
+/**
+ * Manual exchange-rate overrides: 1 unit of `currency` = `rate` units of the user's base currency.
+ * When none is set, the daily market rate from `fx_rates` is used.
+ */
 export const exchangeRates = pgTable(
   "exchange_rates",
   {
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    currency: currencyEnum("currency").notNull(),
+    currency: currencyCol("currency").notNull(),
     rate: numeric("rate", { precision: 18, scale: 8 }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.currency] })],
+);
+
+/** Daily market rates, shared by all users: 1 EUR = `rate` units of `currency` on `date`. */
+export const fxRates = pgTable(
+  "fx_rates",
+  {
+    date: date("date").notNull(),
+    currency: varchar("currency", { length: 3 }).notNull(),
+    rate: numeric("rate", { precision: 24, scale: 10 }).notNull(),
+    source: text("source").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.date, t.currency] })],
 );
 
 // ─── Accounts ──────────────────────────────────────────────────────────────
@@ -87,7 +114,7 @@ export const accounts = pgTable(
     name: text("name").notNull(),
     institution: text("institution"),
     type: accountTypeEnum("type").notNull(),
-    currency: currencyEnum("currency").notNull(),
+    currency: currencyCol("currency").notNull(),
     /** On-budget accounts feed the envelope budget; off-budget ones are only tracked. */
     onBudget: boolean("on_budget").notNull().default(true),
     closed: boolean("closed").notNull().default(false),
@@ -185,7 +212,7 @@ export const personEntries = pgTable(
     date: date("date").notNull(),
     /** Signed: positive = they owe me more, negative = I owe them more / they owe me less. */
     amount: money("amount").notNull(),
-    currency: currencyEnum("currency").notNull(),
+    currency: currencyCol("currency").notNull(),
     description: text("description"),
     /** The account transaction that moved the money, if any. */
     transactionId: uuid("transaction_id"),
@@ -259,6 +286,6 @@ export type CategoryGroup = typeof categoryGroups.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type PersonEntry = typeof personEntries.$inferSelect;
 export type DebtDetails = typeof debtDetails.$inferSelect;
-export type Currency = (typeof currencyEnum.enumValues)[number];
+export type Currency = string;
 export type AccountType = (typeof accountTypeEnum.enumValues)[number];
 export type PersonEntryKind = (typeof personEntryKindEnum.enumValues)[number];

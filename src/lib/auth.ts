@@ -37,7 +37,12 @@ export type SessionUser = {
   id: string;
   name: string;
   email: string;
-  baseCurrency: "EUR" | "USD";
+  baseCurrency: string;
+  country: string | null;
+  language: string;
+  onboarded: boolean;
+  isDemo: boolean;
+  focus: string[];
 };
 
 /** The signed-in user, or null. Deduplicated per request. */
@@ -50,6 +55,11 @@ export const getOptionalUser = cache(async (): Promise<SessionUser | null> => {
       name: users.name,
       email: users.email,
       baseCurrency: users.baseCurrency,
+      country: users.country,
+      language: users.language,
+      onboarded: sql<boolean>`${users.onboardedAt} is not null`,
+      isDemo: users.isDemo,
+      focus: users.focus,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -58,11 +68,15 @@ export const getOptionalUser = cache(async (): Promise<SessionUser | null> => {
   return row ?? null;
 });
 
-/** The signed-in user; redirects to /login when there is none. */
-export async function requireUser(): Promise<SessionUser> {
+/**
+ * The signed-in user; redirects to /login when there is none, and to the welcome setup
+ * until it is finished (pass `setup: true` on the setup screens themselves).
+ */
+export async function requireUser(opts: { setup?: boolean } = {}): Promise<SessionUser> {
   // Pages that need a user are per-request: this also lets them read the clock (today's date).
   await io();
   const user = await getOptionalUser();
   if (!user) redirect("/login");
+  if (!user.onboarded && !opts.setup) redirect("/welcome");
   return user;
 }
