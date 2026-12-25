@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { googleClientId, googleClientSecret } from "@/lib/google";
 import type { T } from "@/lib/i18n";
 
 const GOOGLE_ICON = (
@@ -11,7 +12,7 @@ const GOOGLE_ICON = (
   </svg>
 );
 
-export const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+export const googleEnabled = () => Boolean(googleClientId() && googleClientSecret());
 
 const ERRORS: Record<string, string> = {
   google: "Google sign-in didn't work. Please try again.",

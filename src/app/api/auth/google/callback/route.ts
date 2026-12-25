@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession } from "@/lib/auth";
-import { googleRedirectUri, OAUTH_STATE_COOKIE } from "@/lib/google";
+import { googleClientId, googleClientSecret, googleRedirectUri, OAUTH_STATE_COOKIE } from "@/lib/google";
 import { getLang } from "@/lib/i18n/server";
 
 type GoogleProfile = { sub: string; email?: string; email_verified?: boolean; name?: string; given_name?: string };
@@ -25,8 +25,8 @@ export async function GET(req: NextRequest) {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
-        client_id: process.env.GOOGLE_CLIENT_ID ?? "",
-        client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+        client_id: googleClientId(),
+        client_secret: googleClientSecret(),
         redirect_uri: googleRedirectUri(req.url),
         grant_type: "authorization_code",
       }),

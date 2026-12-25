@@ -7,3 +7,8 @@ export function googleRedirectUri(requestUrl: string) {
 }
 
 export const OAUTH_STATE_COOKIE = "fa_oauth_state";
+
+/** Values pasted into a dashboard often pick up spaces, quotes or line breaks; Google then answers "invalid_client". */
+const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+export const googleClientId = () => clean(process.env.GOOGLE_CLIENT_ID);
+export const googleClientSecret = () => clean(process.env.GOOGLE_CLIENT_SECRET);
