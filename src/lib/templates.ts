@@ -86,5 +86,5 @@ export function templateGroups(key: TemplateKey, lang: Lang) {
 export const LENDING_NAMES = [LENDING.en, LENDING.sq];
 
 /** Focus areas chosen in the welcome setup; they decide what the overview shows first. */
-export const FOCUS_AREAS = ["debt", "save", "people", "spending"] as const;
+export const FOCUS_AREAS = ["paycheck", "emergency", "debt", "save", "people", "spending"] as const;
 export type FocusArea = (typeof FOCUS_AREAS)[number];

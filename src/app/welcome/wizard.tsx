@@ -16,6 +16,8 @@ const TEMPLATE_INFO: { key: TemplateKey; icon: string; title: string }[] = [
 ];
 
 const FOCUS: { key: string; icon: string; title: string; sub: string }[] = [
+  { key: "paycheck", icon: "🗓️", title: "Stop living paycheck to paycheck", sub: "See what's left to spend each day until month end" },
+  { key: "emergency", icon: "🛟", title: "Build a safety net", sub: "Savings for the unexpected, counted in months of expenses" },
   { key: "debt", icon: "💳", title: "Pay off debt", sub: "Payoff plan and debt-free date" },
   { key: "save", icon: "🎯", title: "Save for something", sub: "Goals with progress" },
   { key: "people", icon: "🤝", title: "Money with friends & family", sub: "Who owes whom" },
@@ -68,7 +70,7 @@ export function WelcomeWizard({
 
   const card = "card p-6 sm:p-7";
   const optCls = (on: boolean) =>
-    `relative flex cursor-pointer flex-col items-start justify-start rounded-xl border p-4 text-left transition-colors ${on ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-stone-200 bg-surface hover:border-stone-300"}`;
+    `relative flex w-full min-w-0 cursor-pointer flex-col items-start justify-start overflow-hidden rounded-xl border p-4 text-left transition-colors ${on ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-stone-200 bg-surface hover:border-stone-300"}`;
   const dots = () => (
     <div className="mb-3 flex items-center gap-1.5">
       {[1, 2, 3, 4].map((i) => (
@@ -164,13 +166,14 @@ export function WelcomeWizard({
                   <div className="text-xs text-stone-500">
                     {o.key === "empty" ? t("Build your own") : t("{c} envelopes · {g} groups", { c: size.categories, g: size.groups })}
                   </div>
-                  <ul className="mt-2 space-y-0.5 text-xs text-stone-500">
+                  <ul className="mt-2 w-full min-w-0 space-y-1 text-xs leading-snug text-stone-500">
                     {o.key === "empty" ? (
                       <li>{t("Add groups and envelopes yourself")}</li>
                     ) : (
                       groups.slice(0, 4).map((g) => (
-                        <li key={g.name} className="truncate">
-                          <span className="font-medium text-stone-700">{g.name}:</span> {g.categories.slice(0, 3).join(", ")}…
+                        <li key={g.name} className="line-clamp-2 break-words">
+                          <span className="font-medium text-stone-700">{g.name}:</span> {g.categories.slice(0, 3).join(", ")}
+                          {g.categories.length > 3 && "…"}
                         </li>
                       ))
                     )}

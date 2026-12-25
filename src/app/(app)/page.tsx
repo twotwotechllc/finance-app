@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Empty, Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { currentMonth, formatDate, monthEnd, monthLabel, monthStart } from "@/lib/dates";
+import { addMonths, currentMonth, formatDate, monthEnd, monthLabel, monthStart, todayISO } from "@/lib/dates";
 import type { T } from "@/lib/i18n";
 import { getLang, getT } from "@/lib/i18n/server";
 import { FOCUS_AREAS } from "@/lib/templates";
@@ -32,6 +32,7 @@ function Section({ title, href, linkLabel, children, wide = false }: { title: st
 }
 
 const GOAL_GROUP = /goal|saving|qëllim|kursim/i;
+const EMERGENCY = /emergency|emergjent|safety|rezerv/i;
 
 async function Overview() {
   const user = await requireUser();
@@ -48,6 +49,8 @@ async function Overview() {
     focus.includes("people") ? listPeopleWithBalances(user.id) : Promise.resolve([]),
     currentRates(user.id, cur),
   ]);
+  // Last three full months of spending, for the safety-net section.
+  const pastSpending = focus.includes("emergency") ? await getSpendingByCategory(user.id, monthStart(addMonths(month, -3)), monthEnd(addMonths(month, -1))) : [];
   const firstName = user.name.split(" ")[0];
 
   if (!accounts.length) {
@@ -73,6 +76,67 @@ async function Overview() {
   const overspent = budget.tree.flatMap((g) => g.categories).filter((c) => (budget.envelopes.get(c.id)?.available ?? 0) < 0);
 
   const focusSections: Record<(typeof FOCUS_AREAS)[number], () => ReactNode> = {
+    paycheck: () => {
+      const isGoal = new Set(budget.tree.filter((g) => GOAL_GROUP.test(g.name)).flatMap((g) => g.categories.map((c) => c.id)));
+      const left = budget.tree
+        .flatMap((g) => g.categories)
+        .filter((c) => !isGoal.has(c.id) && !EMERGENCY.test(c.name))
+        .reduce((s, c) => s + Math.max(0, budget.envelopes.get(c.id)?.available ?? 0), 0);
+      const today = Number(todayISO().slice(8, 10));
+      const daysLeft = Math.max(1, Number(monthEnd(month).slice(8, 10)) - today + 1);
+      return (
+        <Section key="paycheck" title={t("Left to spend this month")} href="/budget" linkLabel={t("Open budget")}>
+          <div className="grid grid-cols-2 gap-3 px-4 py-3 text-sm">
+            <div>
+              <div className="text-xs text-stone-500">{t("In your spending envelopes")}</div>
+              <Money value={left} currency={cur} className="text-lg font-semibold" />
+            </div>
+            <div>
+              <div className="text-xs text-stone-500">{t("Per day until month end")}</div>
+              <Money value={Math.floor(left / daysLeft)} currency={cur} className="text-lg font-semibold text-emerald-700" />
+              <div className="text-xs text-stone-500">{t("{n} days left", { n: daysLeft })}</div>
+            </div>
+          </div>
+          {budget.readyToAssign > 0 && (
+            <p className="border-t border-stone-100 px-4 py-2 text-xs text-stone-500">
+              {t("Ready to assign")}: <Money value={budget.readyToAssign} currency={cur} className="font-medium text-stone-800" />
+            </p>
+          )}
+        </Section>
+      );
+    },
+    emergency: () => {
+      const fundIds = budget.tree.flatMap((g) => g.categories).filter((c) => EMERGENCY.test(c.name));
+      const inEnvelopes = fundIds.reduce((s, c) => s + Math.max(0, budget.envelopes.get(c.id)?.available ?? 0), 0);
+      const inSavings = accounts.filter((a) => a.type === "savings").reduce((s, a) => s + Math.max(0, a.baseBalance), 0);
+      const saved = Math.max(inEnvelopes, inSavings);
+      const avg = Math.round((pastSpending.reduce((s, c) => s + c.total, 0) || spent) / (pastSpending.length ? 3 : 1));
+      const months = avg > 0 ? saved / avg : 0;
+      const pct = Math.min(100, Math.round((months / 6) * 100));
+      return (
+        <Section key="emergency" title={t("Safety net")} href="/budget" linkLabel={t("Open budget")}>
+          <div className="space-y-2 px-4 py-3 text-sm">
+            {!fundIds.length && !inSavings ? (
+              <p className="text-stone-500">{t("Add an “Emergency fund” envelope or a savings account to track your safety net.")}</p>
+            ) : (
+              <>
+                <div className="flex justify-between"><span>{t("Set aside")}</span><Money value={saved} currency={cur} className="font-semibold" /></div>
+                <div className="flex justify-between text-stone-500"><span>{t("Average monthly spending")}</span><Money value={avg} currency={cur} /></div>
+                {avg > 0 && (
+                  <>
+                    <div className="mt-1 h-1.5 rounded bg-stone-100"><div className="h-1.5 rounded bg-emerald-500" style={{ width: `${pct}%` }} /></div>
+                    <div className="flex justify-between text-xs text-stone-500">
+                      <span className="font-medium text-stone-800">{t("Covers {n} months", { n: months.toFixed(1) })}</span>
+                      <span>{t("Aim for 3 to 6 months of expenses.")}</span>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </Section>
+      );
+    },
     debt: () => <DebtSection key="debt" t={t} cur={cur} debts={debts.map((d) => ({ id: d.id, name: d.name, owed: Math.max(0, conv(-d.balance, d.currency)), payment: conv(d.debt?.minimumPayment ?? 0, d.currency), apr: Number(d.debt?.interestRate ?? 0) }))} />,
     save: () => {
       const goals = budget.tree

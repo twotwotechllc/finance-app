@@ -43,7 +43,7 @@ async function Welcome() {
           <ThemeToggle />
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-4 pt-4 pb-16">
+      <main className="mx-auto max-w-3xl px-4 pt-4 pb-16">
         <WelcomeWizard name={user.name} lang={lang} countries={countries} countryCurrency={COUNTRY_CURRENCY} defaultCountry={country} currencies={currencyOptions(lang)} />
       </main>
     </LangProvider>
