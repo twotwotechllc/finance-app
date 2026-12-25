@@ -112,6 +112,7 @@ export const sq: Record<string, string> = {
   "Covers {n} months": "Mjafton për {n} muaj",
   "Aim for 3 to 6 months of expenses.": "Synimi: shpenzimet e 3 deri në 6 muajve.",
   "Add an “Emergency fund” envelope or a savings account to track your safety net.": "Shto një zarf “Fondi emergjent” ose një llogari kursimi për të ndjekur rezervën.",
+  "Collapse or expand the menu": "Mbyll ose hap menunë",
   "Pay off debt": "Të shlyej borxhet",
   "Payoff plan and debt-free date": "Plan shlyerjeje dhe data pa borxhe",
   "Save for something": "Të kursej për diçka",

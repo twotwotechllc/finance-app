@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Sidebar collapsed to icons (md and up). Set on <html> before paint, like the theme. */
+@custom-variant collapsed (&:where(.nav-collapsed, .nav-collapsed *));
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
@@ -97,6 +99,18 @@
 }
 @utility td {
   @apply px-3 py-2 text-sm;
+}
+
+/* App background: light grid (layout "D"). */
+@utility grid-bg {
+  background-color: #f7f7fb;
+  background-image: linear-gradient(#e9e9f3 1px, transparent 1px), linear-gradient(90deg, #e9e9f3 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-attachment: fixed;
+  :where(.dark) & {
+    background-color: #0c0a09;
+    background-image: linear-gradient(#ffffff0b 1px, transparent 1px), linear-gradient(90deg, #ffffff0b 1px, transparent 1px);
+  }
 }
 
 /* Log-in / sign-up background ("B" design). */
