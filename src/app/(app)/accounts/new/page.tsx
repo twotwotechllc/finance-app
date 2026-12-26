@@ -24,7 +24,7 @@ async function NewAccount() {
     <>
       <PageHeader title={t("Add account")} actions={<Link href="/accounts" className="btn-ghost">{t("Cancel")}</Link>} />
       <div className="card max-w-3xl p-6">
-        <AccountForm today={todayISO()} baseCurrency={user.baseCurrency} currencies={currencyOptions(await getLang())} />
+        <AccountForm today={todayISO()} baseCurrency={user.baseCurrency} currencies={currencyOptions(await getLang())} pro={user.pro} />
       </div>
     </>
   );

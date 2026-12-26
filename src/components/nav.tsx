@@ -16,12 +16,12 @@ const LINKS = [
   { href: "/settings", label: "Settings", icon: "⚙️" },
 ];
 
-export function Nav() {
-  return <NavLinks pathname={usePathname()} />;
+export function Nav({ locked = [] }: { locked?: string[] }) {
+  return <NavLinks pathname={usePathname()} locked={locked} />;
 }
 
 /** Plain links without an active state; the shell renders this until the URL is known. */
-export function NavLinks({ pathname }: { pathname: string }) {
+export function NavLinks({ pathname, locked = [] }: { pathname: string; locked?: string[] }) {
   const t = useT();
   return (
     <nav className="flex gap-1 overflow-x-auto md:mt-7 md:flex-col md:overflow-visible">
@@ -39,6 +39,11 @@ export function NavLinks({ pathname }: { pathname: string }) {
           >
             <span aria-hidden className="hidden w-6 text-center text-lg md:inline">{l.icon}</span>
             <span className="md:collapsed:sr-only">{t(l.label)}</span>
+            {locked.includes(l.href) && (
+              <span title={t("Part of Pro")} className="ml-auto text-xs opacity-60 md:collapsed:hidden">
+                🔒
+              </span>
+            )}
           </Link>
         );
       })}

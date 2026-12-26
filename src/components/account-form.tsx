@@ -14,6 +14,8 @@ type Props = {
   baseCurrency: string;
   currencies: CurrencyOption[];
   account?: Account & { debt: DebtDetails | null };
+  /** On the Free plan: no loans/credit cards and only the main currency. */
+  pro?: boolean;
 };
 
 const DEFAULT_ON_BUDGET: Record<string, boolean> = {
@@ -27,7 +29,7 @@ const DEFAULT_ON_BUDGET: Record<string, boolean> = {
   other: true,
 };
 
-export function AccountForm({ today, baseCurrency, currencies, account }: Props) {
+export function AccountForm({ today, baseCurrency, currencies, account, pro = true }: Props) {
   const t = useT();
   const [type, setType] = useState<string>(account?.type ?? "checking");
   const [onBudget, setOnBudget] = useState(account?.onBudget ?? true);
@@ -59,16 +61,27 @@ export function AccountForm({ today, baseCurrency, currencies, account }: Props)
                   setOnBudget(DEFAULT_ON_BUDGET[e.target.value]);
                 }}
               >
-                {Object.entries(ACCOUNT_TYPE_LABELS).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {t(l)}
-                  </option>
-                ))}
+                {Object.entries(ACCOUNT_TYPE_LABELS).map(([v, l]) => {
+                  const locked = !pro && (v === "loan" || v === "credit_card");
+                  return (
+                    <option key={v} value={v} disabled={locked}>
+                      {t(l)}
+                      {locked ? ` 🔒 ${t("Pro")}` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div>
               <label className="label">{t("Currency")}</label>
-              <CurrencySelect name="currency" defaultValue={baseCurrency} options={currencies} popularLabel={t("Popular")} allLabel={t("All currencies")} />
+              {pro ? (
+                <CurrencySelect name="currency" defaultValue={baseCurrency} options={currencies} popularLabel={t("Popular")} allLabel={t("All currencies")} />
+              ) : (
+                <>
+                  <input type="hidden" name="currency" value={baseCurrency} />
+                  <div className="input text-stone-500" title={t("Part of Pro")}>{baseCurrency} · 🔒 {t("Other currencies with Pro")}</div>
+                </>
+              )}
             </div>
             <div>
               <label className="label">{isDebt ? t("Amount you owe today") : t("Balance today")}</label>

@@ -140,6 +140,16 @@ async function SettingsPage() {
           </form>
         </section>
 
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-6">
+          <div>
+            <h2 className="font-semibold">{t("Plan")}</h2>
+            <p className="mt-1 text-sm text-stone-500">
+              {user.plan === "pro" ? t("Pro") : user.plan === "trial" ? t("Pro trial") : t("Free plan")}
+            </p>
+          </div>
+          <a href="/plan" className="btn-secondary">{user.plan === "pro" ? t("Manage plan") : t("See Pro plans")}</a>
+        </section>
+
         <section className="card p-6">
           <h2 className="font-semibold">{t("Your data")}</h2>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

@@ -43,6 +43,12 @@ export type SessionUser = {
   onboarded: boolean;
   isDemo: boolean;
   focus: string[];
+  /** "pro" = paying (or demo), "trial" = in the free 14-day Pro trial, "free" = Free plan. */
+  plan: "pro" | "trial" | "free";
+  /** Whether Pro features are unlocked (paying, trial or demo). */
+  pro: boolean;
+  trialEndsAt: Date;
+  hasSubscription: boolean;
 };
 
 /** The signed-in user, or null. Deduplicated per request. */
@@ -60,12 +66,15 @@ export const getOptionalUser = cache(async (): Promise<SessionUser | null> => {
       onboarded: sql<boolean>`${users.onboardedAt} is not null`,
       isDemo: users.isDemo,
       focus: users.focus,
+      plan: sql<"pro" | "trial" | "free">`case when ${users.isDemo} or ${users.proUntil} > now() then 'pro' when ${users.trialEndsAt} > now() then 'trial' else 'free' end`,
+      trialEndsAt: users.trialEndsAt,
+      hasSubscription: sql<boolean>`${users.paddleSubscriptionId} is not null`,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, sql`now()`)))
     .limit(1);
-  return row ?? null;
+  return row ? { ...row, pro: row.plan !== "free" } : null;
 });
 
 /**

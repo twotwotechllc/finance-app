@@ -39,7 +39,7 @@ async function Overview() {
   const [t, lang] = await Promise.all([getT(), getLang()]);
   const month = currentMonth();
   const cur = user.baseCurrency;
-  const focus = FOCUS_AREAS.filter((f) => user.focus.includes(f));
+  const focus = FOCUS_AREAS.filter((f) => user.focus.includes(f) && (user.pro || (f !== "debt" && f !== "people")));
   const [accounts, budget, recent, spending, debts, ppl, rates] = await Promise.all([
     listAccounts(user.id),
     getBudget(user.id, month),

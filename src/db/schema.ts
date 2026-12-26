@@ -14,6 +14,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /**
  * Money is always stored as integer minor units (cents) in a bigint column,
@@ -61,6 +62,15 @@ export const users = pgTable("users", {
   /** Demo users are created by "Try the demo" and deleted after a day. */
   isDemo: boolean("is_demo").notNull().default(false),
   baseCurrency: currencyCol("base_currency").notNull().default("EUR"),
+  /** Everyone gets 14 days of Pro, no card needed. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }).notNull().default(sql`now() + interval '14 days'`),
+  /** Paid Pro access lasts until this moment (end of the paid period plus a short grace). Set by Paddle webhooks. */
+  proUntil: timestamp("pro_until", { withTimezone: true }),
+  paddleCustomerId: text("paddle_customer_id"),
+  paddleSubscriptionId: text("paddle_subscription_id"),
+  subscriptionStatus: text("subscription_status"),
+  /** occurred_at of the last Paddle event applied, so out-of-order webhooks are ignored. */
+  paddleEventAt: timestamp("paddle_event_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

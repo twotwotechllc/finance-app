@@ -28,6 +28,7 @@ import { LENDING_NAMES } from "@/lib/templates";
 import { parseAmount } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
 import { isCurrency } from "@/lib/currencies";
+import { FREE_LIMITS } from "@/lib/plan";
 import { marketRates, mustConvert, prefetchRange, prepareRates, ratesFor, recomputeBaseAmounts } from "./fx";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string };
@@ -269,6 +270,13 @@ export async function createAccount(_: ActionResult, fd: FormData): Promise<Acti
     const data = form(fd);
     const input = accountSchema.parse(data);
     const isDebt = input.type === "loan" || input.type === "credit_card";
+    if (!user.pro) {
+      const t = await getT();
+      if (isDebt) return { error: t("Loans and credit cards are part of Pro.") };
+      if (input.currency !== user.baseCurrency) return { error: t("The Free plan uses one currency ({c}). Pro adds accounts in any currency.", { c: user.baseCurrency }) };
+      const [{ n }] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(accounts).where(eq(accounts.userId, user.id));
+      if (n >= FREE_LIMITS.accounts) return { error: t("The Free plan includes {n} accounts. Upgrade to Pro for unlimited accounts.", { n: FREE_LIMITS.accounts }) };
+    }
     // Balance as the user types it: for debts they type what they owe (positive).
     let opening = data.openingBalance ? money(data.openingBalance, "Starting balance") : 0;
     if (isDebt) opening = -Math.abs(opening);
@@ -557,6 +565,10 @@ export async function createCategory(_: ActionResult, fd: FormData): Promise<Act
     const user = await requireUser();
     const name = z.string().trim().min(1, "Enter a name").max(100).parse(fd.get("name"));
     const groupId = uuid.parse(fd.get("groupId"));
+    if (!user.pro) {
+      const [{ n }] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(categories).where(eq(categories.userId, user.id));
+      if (n >= FREE_LIMITS.envelopes) return { error: (await getT())("The Free plan includes {n} envelopes. Upgrade to Pro for unlimited envelopes.", { n: FREE_LIMITS.envelopes }) };
+    }
     const [g] = await db.select().from(categoryGroups).where(and(eq(categoryGroups.id, groupId), eq(categoryGroups.userId, user.id)));
     if (!g) return { error: "Group not found" };
     const [{ max }] = await db
@@ -609,6 +621,7 @@ export async function deleteCategoryGroup(fd: FormData) {
 export async function createPerson(_: ActionResult, fd: FormData): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    if (!user.pro) return { error: (await getT())("Lent & borrowed is part of Pro.") };
     const name = z.string().trim().min(1, "Enter a name").max(100).parse(fd.get("name"));
     await db.insert(people).values({ userId: user.id, name, notes: (fd.get("notes") as string) || null });
     refresh();
@@ -637,6 +650,7 @@ const KIND_LABEL: Record<PersonEntryKind, string> = {
 export async function addPersonEntry(_: ActionResult, fd: FormData): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    if (!user.pro) return { error: (await getT())("Lent & borrowed is part of Pro.") };
     const data = form(fd);
     const input = z
       .object({

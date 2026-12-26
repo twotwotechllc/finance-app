@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 // Runs before first paint so there is no flash of the wrong theme.
-const THEME_SCRIPT = `try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);if(localStorage.getItem("nav")==="collapsed")document.documentElement.classList.add("nav-collapsed");var m=document.cookie.match(/(?:^|; )fa_lang=(\\w+)/);if(m)document.documentElement.lang=m[1]}catch(e){}`;
+const THEME_SCRIPT = `try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;if(/(?:^|; )fa_free=1/.test(document.cookie))d=false;document.documentElement.classList.toggle("dark",d);if(localStorage.getItem("nav")==="collapsed")document.documentElement.classList.add("nav-collapsed");var m=document.cookie.match(/(?:^|; )fa_lang=(\\w+)/);if(m)document.documentElement.lang=m[1]}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/action-form";
@@ -27,6 +28,7 @@ export default function Page(props: PageProps<"/people/[id]">) {
 async function PersonPage({ params }: PageProps<"/people/[id]">) {
   const { id } = await params;
   const user = await requireUser();
+  if (!user.pro) redirect("/people");
   const t = await getT();
   const lang = await getLang();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

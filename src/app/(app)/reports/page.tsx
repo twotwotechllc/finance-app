@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { CategoryBars, IncomeSpendingChart, NetWorthChart } from "@/components/charts";
 import { Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { FREE_LIMITS } from "@/lib/plan";
 import { getLang, getT } from "@/lib/i18n/server";
 import { addMonths, currentMonth, monthEnd, monthLabel, monthStart } from "@/lib/dates";
 import { getMonthlyTotals, getNetWorthSeries, getSpendingByCategory } from "@/server/data";
@@ -24,10 +25,13 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   const user = await requireUser();
   const t = await getT();
   const lang = await getLang();
-  const range = (typeof sp.range === "string" && sp.range in RANGES ? sp.range : "3") as keyof typeof RANGES;
+  const allowed = (k: string) => user.pro || Number(k) <= FREE_LIMITS.reportMonths;
+  const asked = typeof sp.range === "string" && sp.range in RANGES ? sp.range : "3";
+  const range = (allowed(asked) ? asked : "3") as keyof typeof RANGES;
   const to = currentMonth();
   const from = addMonths(to, -(Number(range) - 1));
-  const yearFrom = addMonths(to, -11);
+  // Trend charts cover a year on Pro, the last 3 months on Free.
+  const yearFrom = addMonths(to, user.pro ? -11 : -(FREE_LIMITS.reportMonths - 1));
   const cur = user.baseCurrency;
 
   const [byCategory, monthly, netWorth] = await Promise.all([
@@ -50,7 +54,13 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
         actions={
           <div className="flex rounded-md border border-stone-300 bg-surface p-0.5 text-sm">
             {Object.entries(RANGES).map(([k, label]) => (
-              <Link key={k} href={`/reports?range=${k}`} className={`rounded px-3 py-1.5 ${k === range ? "bg-stone-900 text-white dark:text-stone-50" : "text-stone-600 hover:bg-stone-100"}`}>
+              <Link
+                key={k}
+                href={allowed(k) ? `/reports?range=${k}` : "/plan"}
+                title={allowed(k) ? undefined : t("Part of Pro")}
+                className={`rounded px-3 py-1.5 ${k === range ? "bg-stone-900 text-white dark:text-stone-50" : allowed(k) ? "text-stone-600 hover:bg-stone-100" : "text-stone-400 hover:bg-stone-100"}`}
+              >
+                {!allowed(k) && "🔒 "}
                 {t(label)}
               </Link>
             ))}
@@ -94,7 +104,7 @@ async function ReportsPage({ searchParams }: PageProps<"/reports">) {
       </section>
 
       <section className="card mb-6 p-4">
-        <h2 className="mb-4 font-medium">{t("Income vs spending, last 12 months")}</h2>
+        <h2 className="mb-4 font-medium">{user.pro ? t("Income vs spending, last 12 months") : t("Income vs spending, last 3 months")}</h2>
         <IncomeSpendingChart data={monthly} currency={cur} />
         <details className="mt-4">
           <summary className="cursor-pointer text-sm text-stone-500">{t("Show as table")}</summary>

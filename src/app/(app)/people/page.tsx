@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Empty, Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { ProGate } from "@/components/pro-gate";
 import { getT } from "@/lib/i18n/server";
 import { formatDate } from "@/lib/dates";
 import { convertWith, currentRates } from "@/server/fx";
@@ -21,6 +22,10 @@ export default function Page() {
 
 async function PeoplePage() {
   const user = await requireUser();
+  if (!user.pro) {
+    const t = await getT();
+    return <ProGate t={t} title={t("Lent & borrowed is part of Pro")} text={t("Keep track of money you lend to or borrow from friends and family, and who still owes whom. Upgrade to Pro to use it.")} />;
+  }
   const t = await getT();
   const [list, rates] = await Promise.all([listPeopleWithBalances(user.id), currentRates(user.id, user.baseCurrency)]);
   const cur = user.baseCurrency;

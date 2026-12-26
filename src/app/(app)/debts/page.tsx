@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PayoffPlanner } from "@/components/payoff-planner";
 import { Empty, Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { ProGate } from "@/components/pro-gate";
 import { getT } from "@/lib/i18n/server";
 import { simulatePayoff } from "@/lib/debt";
 import { currentMonth } from "@/lib/dates";
@@ -21,6 +22,10 @@ export default function Page() {
 
 async function DebtsPage() {
   const user = await requireUser();
+  if (!user.pro) {
+    const t = await getT();
+    return <ProGate t={t} title={t("Debts & loans are part of Pro")} text={t("Track loans and credit cards, see your debt-free date and plan extra payments. Upgrade to Pro to use the payoff planner.")} />;
+  }
   const t = await getT();
   const [debts, rates, ppl] = await Promise.all([listDebtAccounts(user.id), currentRates(user.id, user.baseCurrency), listPeopleWithBalances(user.id)]);
   const cur = user.baseCurrency;
