@@ -805,3 +805,40 @@ export async function undoImport(fd: FormData) {
   });
   refresh();
 }
+
+// ─── Start over ────────────────────────────────────────────────────────────
+
+/**
+ * Deletes all of the user's money data (accounts, transactions, budget, people, imports, rates)
+ * and sends them back to the setup. The login itself stays. Confirmed with the password, or for
+ * Google-only accounts by typing the email address.
+ */
+export async function startOver(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const t = await getT();
+    const { confirm, understood } = form(fd);
+    if (understood !== "on") return { error: t("Tick the box to confirm you understand.") };
+    const [row] = await db.select({ passwordHash: users.passwordHash, email: users.email }).from(users).where(eq(users.id, user.id));
+    const ok = row?.passwordHash
+      ? await bcrypt.compare(confirm ?? "", row.passwordHash)
+      : (confirm ?? "").trim().toLowerCase() === row?.email.toLowerCase();
+    if (!ok) return { error: row?.passwordHash ? t("That password isn't right.") : t("That email doesn't match your account.") };
+    await db.transaction(async (tx) => {
+      await tx.delete(transactions).where(eq(transactions.userId, user.id));
+      await tx.delete(personEntries).where(eq(personEntries.userId, user.id));
+      await tx.delete(people).where(eq(people.userId, user.id));
+      await tx.delete(budgetAssignments).where(eq(budgetAssignments.userId, user.id));
+      await tx.delete(categories).where(eq(categories.userId, user.id));
+      await tx.delete(categoryGroups).where(eq(categoryGroups.userId, user.id));
+      await tx.delete(imports).where(eq(imports.userId, user.id));
+      await tx.delete(debtDetails).where(inArray(debtDetails.accountId, tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, user.id))));
+      await tx.delete(accounts).where(eq(accounts.userId, user.id));
+      await tx.delete(exchangeRates).where(eq(exchangeRates.userId, user.id));
+      await tx.update(users).set({ onboardedAt: null, focus: [] }).where(eq(users.id, user.id));
+    });
+  } catch (e) {
+    return fail(e);
+  }
+  redirect("/welcome");
+}

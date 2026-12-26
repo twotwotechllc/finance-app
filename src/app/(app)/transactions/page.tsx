@@ -45,6 +45,15 @@ async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
     <>
       <PageHeader
         title={t("Transactions")}
+        actions={
+          <a
+            href={`/api/export/transactions?${new URLSearchParams(Object.entries({ account: accountId, category: categoryId, month, q: search }).filter(([, v]) => v)).toString()}`}
+            className="btn-secondary"
+            download
+          >
+            ⬇ {t("Export CSV")}
+          </a>
+        }
         subtitle={
           <>
             {t("{n} shown", { n: rows.length })} · {t("in")} <Money value={inflow} currency={user.baseCurrency} /> · {t("out")} <Money value={outflow} currency={user.baseCurrency} /> {t("(transfers excluded)")}

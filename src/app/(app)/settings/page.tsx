@@ -6,7 +6,10 @@ import { requireUser } from "@/lib/auth";
 import { COUNTRY_CURRENCY, countryName, currencyName, flag } from "@/lib/currencies";
 import { LANGUAGES } from "@/lib/i18n";
 import { getLang, getT } from "@/lib/i18n/server";
-import { reconvertAll, saveRateOverride, updateSettings } from "@/server/actions";
+import { reconvertAll, saveRateOverride, startOver, updateSettings } from "@/server/actions";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { getRateOverrides } from "@/server/data";
 import { marketRates, userCurrencies } from "@/server/fx";
 
@@ -26,7 +29,14 @@ function fmtRate(r: number) {
 
 async function SettingsPage() {
   const user = await requireUser();
-  const [t, lang, overrides, held] = await Promise.all([getT(), getLang(), getRateOverrides(user.id), userCurrencies(user.id)]);
+  const [t, lang, overrides, held, [pw]] = await Promise.all([
+    getT(),
+    getLang(),
+    getRateOverrides(user.id),
+    userCurrencies(user.id),
+    db.select({ has: users.passwordHash }).from(users).where(eq(users.id, user.id)),
+  ]);
+  const hasPassword = Boolean(pw?.has);
   const base = user.baseCurrency;
   const foreign = [...new Set([...held, ...overrides.map((o) => o.currency)])].filter((c) => c !== base).sort();
   const market = await marketRates([...foreign, base]);
@@ -128,6 +138,45 @@ async function SettingsPage() {
             <p className="mb-2 text-sm text-stone-500">{t("Convert every past transaction again with the latest rates (use this after changing a rate).")}</p>
             <button className="btn-secondary">{t("Re-convert all transactions")}</button>
           </form>
+        </section>
+
+        <section className="card p-6">
+          <h2 className="font-semibold">{t("Your data")}</h2>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-stone-500">{t("Download all your transactions as a CSV file (opens in Excel or Google Sheets).")}</p>
+            <a href="/api/export/transactions" download className="btn-secondary">⬇ {t("Export all transactions")}</a>
+          </div>
+        </section>
+
+        <section className="card border-red-200 p-6">
+          <h2 className="font-semibold text-red-700">{t("Start over")}</h2>
+          <p className="mt-1 text-sm text-stone-500">
+            {t("Deletes all your accounts, transactions, budget, people and imports, and takes you back to the setup. Your login stays. This can't be undone, so export your transactions first if you want a copy.")}
+          </p>
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-medium text-red-700">{t("I want to start over…")}</summary>
+            <ActionForm action={startOver} className="mt-4 grid max-w-md gap-3">
+              <div>
+                <label className="label" htmlFor="confirm">{hasPassword ? t("Type your password to confirm") : t("Type your email address to confirm")}</label>
+                <input
+                  id="confirm"
+                  name="confirm"
+                  type={hasPassword ? "password" : "email"}
+                  autoComplete={hasPassword ? "current-password" : "off"}
+                  placeholder={hasPassword ? "" : user.email}
+                  required
+                  className="input"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="understood" required className="mt-0.5" />
+                <span>{t("I understand that all my data will be deleted for good.")}</span>
+              </label>
+              <div>
+                <SubmitButton className="btn-danger">{t("Delete everything and start over")}</SubmitButton>
+              </div>
+            </ActionForm>
+          </details>
         </section>
       </div>
     </>
